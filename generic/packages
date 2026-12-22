@@ -154,7 +154,6 @@ session-daemon
 shadow
 smartmontools
 sqlite
-strace
 sudo
 sysprof
 tar
