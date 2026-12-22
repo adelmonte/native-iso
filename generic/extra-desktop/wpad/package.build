@@ -1,0 +1,47 @@
+# Maintainer: adelmonte
+pkgname=wpad
+pkgver=0.2.0
+pkgrel=1
+pkgdesc='A scratch notepad for Wayland that autosaves a single note'
+arch=('x86_64')
+url='https://github.com/adelmonte/wpad'
+license=('GPL-3.0-or-later')
+depends=('libxkbcommon' 'fontconfig' 'glibc' 'gcc-libs')
+makedepends=('cargo')
+# wpad isn't in git, and builds against gui-toolkit in the directory next to it. Both
+# sources are local tarballs, made in the directory that holds the two projects with
+#   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=2026-12-22 \
+#     --transform="s|^wpad|wpad-$pkgver|" -c wpad/{Cargo.toml,Cargo.lock,LICENSE,README.md,src,packaging/wpad.toml} \
+#     | gzip -n > wpad/packaging/wpad-$pkgver.tar.gz
+#   git -C gui-toolkit archive --prefix=gui-toolkit-$_toolkit/ v$_toolkit | gzip -n > wpad/packaging/gui-toolkit-$_toolkit.tar.gz
+_toolkit=0.1.2
+source=("$pkgname-$pkgver.tar.gz"
+        "gui-toolkit-$_toolkit.tar.gz")
+sha256sums=('d0605dfd5280a085c857cf3a5fc3267f2ad808a964ed0f3007ce6901bc1f7fa7'
+            '374f2374a7b1b974d5763633797b6b816385adb2f00063ef430c43a36a5b9db1')
+options=('!lto')
+
+prepare() {
+  ln -sfn "gui-toolkit-$_toolkit" gui-toolkit
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/${CARGO_BUILD_TARGET:-.}/release/wpad "$pkgdir/usr/bin/wpad"
+  install -Dm644 packaging/wpad.toml "$pkgdir/usr/lib/supervisor/user/wpad.toml"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

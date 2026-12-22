@@ -1,6 +1,6 @@
 # Maintainer: adelmonte
 pkgname=panel
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc='A status bar for Wayland compositors, without GTK or Qt'
 arch=('x86_64')
@@ -8,7 +8,7 @@ url='https://github.com/adelmonte/panel'
 depends=('fontconfig' 'gcc-libs' 'glibc' 'libpulse' 'libxkbcommon')
 makedepends=('cargo')
 source=("$pkgname-$pkgver.tar.gz")
-sha256sums=('98e2b2be06b416cc591aed1b95f0b0544cc21e0a638430418e18f2c5dfc964af')
+sha256sums=('f7b9bb06d7ffe024003165609e3fb33ba3641aecf59b6aad2ac3a69b6e8db2b2')
 options=('!lto')
 
 prepare() {

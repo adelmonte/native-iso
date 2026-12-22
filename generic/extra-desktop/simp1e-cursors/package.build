@@ -1,0 +1,46 @@
+# Maintainer: adelmonte
+pkgname=simp1e-cursors
+pkgver=20250223
+_generator=dd4a730c4a45c73c580220658bd1f21f141f8a55
+pkgrel=1
+pkgdesc='Simp1e cursor theme, in Mix Dark'
+arch=('any')
+url='https://gitlab.com/cursors/simp1e'
+license=('GPL-3.0-only')
+makedepends=('librsvg' 'python')
+options=('!strip')
+source=("simp1e-$pkgver.tar.gz::$url/-/archive/$pkgver/simp1e-$pkgver.tar.gz"
+        "cursor-generator-$_generator.tar.gz::https://gitlab.com/cursors/cursor-generator/-/archive/$_generator/cursor-generator-$_generator.tar.gz"
+        'cursortools.py')
+sha256sums=('15b6884fcc63fb24ffaa293b6af58a290e1f2e1d5a7b093da2fdca41a97f0968'
+            '6cede9ae22083fb931924f71538e307d33a23f329167326d3fdabf7384185df1'
+            'fe60734386829013f6174cdcca2946dd860869950ae2866bbde8616d2a11cd71')
+
+prepare() {
+  # the generator is a git submodule, which the archive leaves out
+  rm -rf "simp1e-$pkgver/cursor-generator"
+  cp -r "cursor-generator-$_generator" "simp1e-$pkgver/cursor-generator"
+  # it wants Pillow for one crop, and xcursorgen: cursortools.py does both
+  mkdir -p tools/PIL tools/bin
+  touch tools/PIL/__init__.py
+  echo 'from cursortools import open_png as open' > tools/PIL/Image.py
+  cp cursortools.py tools/
+  install -m755 cursortools.py tools/bin/xcursorgen
+}
+
+build() {
+  cd "simp1e-$pkgver"
+  PATH="$srcdir/tools/bin:$PATH" PYTHONPATH="$srcdir/tools" \
+    ./build.sh --include='cursors.svg Simp1e-Mix-Dark.txt'
+  # the generator goes on after an error
+  [[ -s built_themes/Simp1e-Mix-Dark/cursors/left_ptr ]]
+}
+
+package() {
+  cd "simp1e-$pkgver"
+  install -dm755 "$pkgdir/usr/share/icons"
+  cp -r --no-preserve=ownership built_themes/Simp1e-Mix-Dark "$pkgdir/usr/share/icons/"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 AUTHORS "$pkgdir/usr/share/licenses/$pkgname/AUTHORS"
+  install -Dm644 cursor-generator/AUTHORS "$pkgdir/usr/share/licenses/$pkgname/AUTHORS.cursor-generator"
+}

@@ -136,3 +136,5 @@ vulkan-icd-loader
 x264
 x265
 zimg
+libsass
+sassc

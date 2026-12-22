@@ -1,0 +1,39 @@
+# Maintainer: adelmonte
+pkgname=mic-led-daemon
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Keeps the mic-mute light in sync with the default microphone'
+arch=('x86_64')
+url='https://github.com/adelmonte/mic-led-daemon'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs' 'glibc' 'libpulse')
+makedepends=('cargo')
+# No remote yet, so the source is a local tarball made with
+#   git archive --prefix=mic-led-daemon-$pkgver/ -o packaging/mic-led-daemon-$pkgver.tar.gz v$pkgver
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('381342df146a1bf7b53cd825f1eae9199322c0aba5a41ecb167ca184efd166b8')
+options=('!lto')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/${CARGO_BUILD_TARGET:-.}/release/mic-led-daemon "$pkgdir/usr/bin/mic-led-daemon"
+  install -Dm644 packaging/mic-led-daemon.toml "$pkgdir/usr/lib/supervisor/user/mic-led-daemon.toml"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

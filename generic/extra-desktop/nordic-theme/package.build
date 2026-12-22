@@ -1,0 +1,36 @@
+# Maintainer: adelmonte
+# The bluish-accent branch: upstream has no release of it, so the date and commit.
+pkgname=nordic-theme
+pkgver=20260723.e10f44d
+_commit=e10f44d8ba698677bfda79aa5ebfd3117a885e1d
+pkgrel=1
+pkgdesc='Nordic GTK 3 and 4 theme, with the bluish accent'
+arch=('any')
+url='https://github.com/EliverLara/Nordic'
+license=('GPL-3.0-only')
+makedepends=('sassc')
+source=("nordic-$_commit.tar.gz::$url/archive/$_commit.tar.gz")
+sha256sums=('6c1aefee5c1ff5dad338cde7beae0e661c28906c197aeab7fbdb32b2a59a1faa')
+
+build() {
+  cd "Nordic-$_commit"
+  # the style sheets in the repository are made from these
+  local v f
+  for v in gtk-3.0 gtk-4.0; do
+    for f in gtk gtk-dark; do
+      rm "$v/$f.css"
+      sassc -t expanded "$v/$f.scss" "$v/$f.css"
+    done
+  done
+}
+
+package() {
+  cd "Nordic-$_commit"
+  local dir="$pkgdir/usr/share/themes/Nordic-bluish-accent" v
+  install -Dm644 -t "$dir" index.theme
+  for v in gtk-3.0 gtk-4.0; do
+    install -Dm644 -t "$dir/$v" "$v"/*.css
+  done
+  install -Dm644 -t "$dir/assets" assets/*
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+}

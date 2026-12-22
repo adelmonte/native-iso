@@ -1,0 +1,6 @@
+# No releases of the bluish accent: the head of its branch.
+[nordic-theme]
+source = 'git'
+git = 'https://github.com/EliverLara/Nordic.git'
+branch = 'bluish-accent'
+use_commit = true
