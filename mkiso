@@ -6,10 +6,11 @@
 #   REPO     the package repo the ISO is made from and carries
 #   KEY      the public key REPO is signed with
 #   WORK     a directory for the root, the tools' root and the finished ISO
+# With TREE=<dir>, the build files of REPO's packages go along.
 # The ISO tools come from REPO too, into WORK/tools; nothing is installed on
 # the host. UEFI only.
 set -euo pipefail
-(( $# == 5 )) || { sed -n '2,11p' "$0"; exit 1; }
+(( $# == 5 )) || { sed -n '2,12p' "$0"; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 edition=$1 release=$2 repo=$(realpath "$3") key=$(realpath "$4")
 mkdir -p "$5"; work=$(realpath "$5")
@@ -93,7 +94,7 @@ intools mksquashfs "$root" "$iso/native/root.sfs" -comp zstd -Xcompression-level
 
 step "package repo"
 cp -L "$repo"/index.toml* "$repo"/*.native.tar.zst "$repo"/*.native.tar.zst.sig "$iso/native/repo/"
-[[ -z ${TREE:-} ]] || cp -r "$TREE" "$iso/native/tree"
+[[ -z ${TREE:-} ]] || cp -r "$TREE" "$iso/native/repo/tree"
 
 step "$name.iso"
 intools xorriso -as mkisofs -iso-level 3 -r -J -joliet-long -V "$label" -o "$work/$name.iso" \

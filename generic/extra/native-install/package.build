@@ -1,0 +1,59 @@
+# Maintainer: adelmonte
+# native-install, native-chroot and native-boot: builds from a source tarball made with
+# git archive --prefix=native-install-$pkgver/ v$pkgver | gzip -n
+pkgbase=native-install
+pkgname=('native-install' 'native-chroot' 'native-boot')
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Installs native from the ISO: a menu, or a config file"
+arch=('x86_64')
+url='https://github.com/adelmonte/native-install'
+license=('GPL-3.0-or-later')
+makedepends=('cargo')
+options=('!lto')
+source=("native-install-$pkgver.tar.gz")
+sha256sums=('0345f9b4949b343726eb735ba4be6571f2f7e3d9d8bfd70bd086143f76f4a23f')
+
+prepare() {
+    cd "native-install-$pkgver"
+    cargo fetch --locked
+}
+
+build() {
+    cd "native-install-$pkgver"
+    cargo build --frozen --release --workspace
+}
+
+check() {
+    cd "native-install-$pkgver"
+    cargo test --frozen --release -q --workspace
+}
+
+package_native-install() {
+    depends=('glibc' 'gcc-libs' 'native' 'native-chroot' 'coreutils' 'util-linux' 'udev' 'kbd'
+             'dosfstools' 'e2fsprogs' 'xfsprogs' 'cryptsetup')
+    optdepends=('btrfs-progs: btrfs as the root filesystem'
+                'gcc: This machine as the build server, to name its processor')
+    cd "native-install-$pkgver"
+    install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/native-install" "$pkgdir/usr/bin/native-install"
+    install -Dm644 -t "$pkgdir/usr/share/native-install/profiles" profiles/*.toml
+    install -Dm644 -t "$pkgdir/usr/share/doc/native-install" README.md examples/vm.toml
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/native-install/LICENSE"
+}
+
+package_native-chroot() {
+    pkgdesc="A shell or command inside an installed system, with everything it needs mounted"
+    depends=('glibc' 'gcc-libs' 'util-linux')
+    cd "native-install-$pkgver"
+    install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/native-chroot" "$pkgdir/usr/bin/native-chroot"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/native-chroot/LICENSE"
+}
+
+package_native-boot() {
+    pkgdesc="Builds the boot images and keeps the firmware's boot entries in step with them"
+    depends=('glibc' 'gcc-libs' 'ukigen' 'efibootmgr' 'util-linux')
+    cd "native-install-$pkgver"
+    install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/native-boot" "$pkgdir/usr/bin/native-boot"
+    install -Dm644 -t "$pkgdir/usr/share/native/hooks" hooks/96-native-boot.toml
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/native-boot/LICENSE"
+}
