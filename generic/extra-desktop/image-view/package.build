@@ -1,0 +1,36 @@
+# Maintainer: adelmonte
+pkgname=image-view
+pkgver=0.2.1
+pkgrel=1
+pkgdesc='A minimal, keyboard-driven image viewer'
+arch=('x86_64')
+url='https://github.com/adelmonte/image-view'
+license=('GPL-3.0-or-later')
+depends=('dav1d' 'gcc-libs' 'glibc' 'hicolor-icon-theme' 'lcms2' 'libglvnd' 'libxkbcommon' 'wayland')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('69bf97cc5efa65eeaa289fc005c5f311ecc0b248df4c8b14f4ea95dcd4f0e592')
+options=('!lto')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/image-view" "$pkgdir/usr/bin/image-view"
+  install -Dm644 -t "$pkgdir/usr/share/applications" dist/image-view.desktop
+  local f size name
+  for f in dist/hicolor/*/apps/*; do
+    size=${f#dist/hicolor/} size=${size%%/*} name=image-view
+    [[ $f != *symbolic* ]] || name=image-view-symbolic
+    install -Dm644 "$f" "$pkgdir/usr/share/icons/hicolor/$size/apps/$name.${f##*.}"
+  done
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE
+}

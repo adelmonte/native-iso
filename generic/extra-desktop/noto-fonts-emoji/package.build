@@ -1,0 +1,18 @@
+# Maintainer: adelmonte
+pkgname=noto-fonts-emoji
+pkgver=18.0
+_tag=v2026-09-24-unicode18_0
+pkgrel=1
+pkgdesc='Google Noto Color Emoji font'
+arch=('any')
+url='https://github.com/googlefonts/noto-emoji'
+license=('OFL-1.1')
+source=("NotoColorEmoji-$pkgver.ttf::https://raw.githubusercontent.com/googlefonts/noto-emoji/$_tag/2D/fonts/NotoColorEmoji.ttf"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/googlefonts/noto-emoji/$_tag/LICENSE")
+sha256sums=('15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44'
+            '500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b')
+
+package() {
+  install -Dm644 "NotoColorEmoji-$pkgver.ttf" "$pkgdir/usr/share/fonts/noto/NotoColorEmoji.ttf"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

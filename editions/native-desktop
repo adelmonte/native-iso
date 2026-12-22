@@ -3,3 +3,11 @@
 native-desktop
 vulkan-intel
 vulkan-radeon
+# programs to start with
+mpv
+image-view
+document-viewer
+unzip
+7zip
+noto-fonts
+noto-fonts-emoji
