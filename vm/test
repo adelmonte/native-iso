@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Install from an ISO in a headless VM, unattended, and boot the result.
+
+  vm/test ISO TOOLS WORK CONFIG
+
+TOOLS is a root holding qemu and mtools (mkiso's kind), run with bwrap. WORK
+gets the disk, the serial logs and screenshots of the VM. CONFIG is a
+native-install config for /dev/vda with password hashes in it. The live
+system has no remote way in, so the one command that starts the install is
+typed on the VM's keyboard; the rest is a script on a small second disk.
+"""
+import json, pathlib, shutil, socket, subprocess, sys, time
+
+iso, tools, work, config = (pathlib.Path(a).resolve() for a in sys.argv[1:5])
+work.mkdir(parents=True, exist_ok=True)
+
+GO = """#!/bin/sh
+exec > /dev/ttyS0 2>&1
+echo VMTEST start
+native-install --config /mnt2/install.toml --yes < /dev/null
+r=$?
+tail -n 40 /var/log/native-install.log
+echo VMTEST installed exit=$r
+svctrl list
+sync
+svctrl poweroff
+"""
+
+
+def tool(*cmd, **kw):
+    dev = ["--dev-bind", "/dev/kvm", "/dev/kvm"]
+    return ["bwrap", "--ro-bind", str(tools), "/", "--dev", "/dev", *dev, "--proc", "/proc", "--tmpfs", "/tmp",
+            "--bind", str(work), "/tmp/work", "--ro-bind", str(iso), "/tmp/native.iso", "--die-with-parent", *cmd]
+
+
+KEYS = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\n": "ret", "=": "equal"}
+
+
+class VM:
+    def __init__(self, name, cd):
+        self.name, self.log = name, work / f"{name}.log"
+        self.log.unlink(missing_ok=True)
+        (work / "qmp").unlink(missing_ok=True)
+        fw = "/usr/share/qemu/edk2-x86_64-code.fd"
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", "4096",
+               "-display", "none", "-vga", "std", "-nic", "none", "-no-reboot",
+               "-drive", f"if=pflash,format=raw,readonly=on,file={fw}",
+               "-drive", "if=pflash,format=raw,file=/tmp/work/vars.fd",
+               "-drive", "if=virtio,format=raw,file=/tmp/work/disk.img",
+               "-serial", f"file:/tmp/work/{name}.log", "-qmp", "unix:/tmp/work/qmp,server=on,wait=off"]
+        if cd:
+            cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/config.img",
+                    "-drive", "if=none,id=stick,format=raw,readonly=on,file=/tmp/native.iso",
+                    "-device", "qemu-xhci", "-device", "usb-storage,drive=stick,bootindex=0"]
+        self.p = subprocess.Popen(tool(*cmd))
+        for _ in range(100):
+            if (work / "qmp").exists():
+                break
+            time.sleep(0.1)
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.connect(str(work / "qmp"))
+        self.f = self.s.makefile("rw")
+        self.f.readline()
+        self.qmp("qmp_capabilities")
+
+    def qmp(self, cmd, **args):
+        self.f.write(json.dumps({"execute": cmd, "arguments": args}) + "\n")
+        self.f.flush()
+        while "return" not in (r := json.loads(self.f.readline())):
+            if "error" in r:
+                sys.exit(f"{cmd}: {r['error']}")
+
+    def shot(self, what):
+        self.qmp("screendump", filename=f"/tmp/work/{self.name}-{what}.png", format="png")
+
+    def type(self, text):
+        for c in text:
+            keys = [KEYS.get(c, c.lower())]
+            if c.isupper():
+                keys.insert(0, "shift")
+            self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in keys])
+            time.sleep(0.05)
+
+    def text(self):
+        return self.log.read_text(errors="replace") if self.log.exists() else ""
+
+    def wait(self, want, seconds):
+        """Until `want` is on the serial console, or the VM is gone."""
+        end = time.time() + seconds
+        while time.time() < end:
+            if want in self.text():
+                return True
+            if self.p.poll() is not None:
+                return want in self.text()
+            time.sleep(1)
+        return False
+
+    def stop(self):
+        if self.p.poll() is None:
+            self.qmp("quit")
+        self.p.wait(30)
+
+
+def main():
+    shutil.copy(tools / "usr/share/qemu/edk2-i386-vars.fd", work / "vars.fd")
+    (work / "vars.fd").chmod(0o644)
+    for name, size in (("disk.img", 20 << 30), ("config.img", 16 << 20)):
+        (work / name).unlink(missing_ok=True)
+        with open(work / name, "wb") as f:
+            f.truncate(size)
+    (work / "go").write_text(GO)
+    shutil.copy(config, work / "install.toml")
+    subprocess.run(tool("mformat", "-i", "/tmp/work/config.img", "-v", "VMCONFIG", "::"), check=True)
+    subprocess.run(tool("mcopy", "-i", "/tmp/work/config.img", "/tmp/work/go", "/tmp/work/install.toml", "::/"), check=True)
+
+    vm = VM("live", True)
+    time.sleep(45)
+    vm.shot("booted")
+    vm.type("mkdir /mnt2; mount /dev/vdb /mnt2; sh /mnt2/go\n")
+    started = vm.wait("VMTEST start", 30)
+    done = started and vm.wait("VMTEST installed exit=", 1200)
+    vm.shot("installed")
+    ok = "VMTEST installed exit=0" in vm.text()
+    print(f"live system: started={started} finished={done} install ok={ok}")
+    try:
+        vm.p.wait(60)
+    except subprocess.TimeoutExpired:
+        print("the live system didn't power off by itself")
+    vm.stop()
+    if not ok:
+        sys.exit(1)
+
+    vm = VM("disk", False)
+    time.sleep(45)
+    vm.shot("booted")
+    vm.stop()
+    print(f"booted from the disk: look at {work}/disk-booted.png")
+
+
+main()
