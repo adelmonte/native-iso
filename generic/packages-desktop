@@ -142,3 +142,12 @@ jemalloc
 llhttp
 libgit2
 libsamplerate
+at-spi2-core
+firefox
+gsettings-desktop-schemas
+libcloudproviders
+libepoxy
+mailcap
+nspr
+ttf-liberation
+hunspell-en

@@ -37,6 +37,8 @@ vm.press("esc", 2)
 vm.press("ctrl-shift-d", 6)
 vm.press("ctrl-shift-x", 6)
 vm.shot("4-files-editor")
+time.sleep(12)
+vm.shot("4b-files-editor-later")
 
 # the system monitor while something works
 vm.press("ctrl-shift-s", 6)
@@ -64,5 +66,9 @@ vm.press("ctrl-shift-s", 5)
 vm.type("native-install-window & sleep 9\n")
 time.sleep(6)
 vm.shot("8-install")
+
+# locked
+vm.press("meta_l-l", 8)
+vm.shot("9-lock")
 vm.stop()
 print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png") if "loop" not in p.name), f"and {n} of the loop")
