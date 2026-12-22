@@ -44,19 +44,8 @@ repos = [
 ]
 TOML
 
-add() { # DIR of one package
-  local n=${1##*/} t="$dir/data/tree/${1##*/}"
-  rm -rf "$t"; cp -r "$1" "$t"
-  touch "$t/SETTINGS"
-  # no per-CPU settings; tests ran when these versions were first built
-  sed -i -E '/^(policy|march|rust_cpu|host_only|tests|jobs|update_days|nvchecker_generated|release_check_generated)\b/d' "$t/SETTINGS"
-  { echo 'policy = "manual"'; echo 'tests = false'; } | cat - "$t/SETTINGS" > "$t/.s" && mv "$t/.s" "$t/SETTINGS"
-}
-while read -r p; do
-  [[ -z $p || $p = \#* ]] && continue
-  [[ -d $seed_tree/$p ]] || { echo "not in the seed tree: $p"; continue; }
-  add "$seed_tree/$p"
-done < "$here/packages"
+source "$here/add"
+add_list "$here/packages"
 for d in "$here"/extra/*/; do add "${d%/}"; done
 chown -R root:root "$dir/data/tree"
 

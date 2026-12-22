@@ -1,0 +1,28 @@
+# Maintainer: adelmonte
+pkgname=panel
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A status bar for Wayland compositors, without GTK or Qt'
+arch=('x86_64')
+url='https://github.com/adelmonte/panel'
+depends=('fontconfig' 'gcc-libs' 'glibc' 'libpulse' 'libxkbcommon')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('98e2b2be06b416cc591aed1b95f0b0544cc21e0a638430418e18f2c5dfc964af')
+options=('!lto')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  cargo build --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/panel" "$pkgdir/usr/bin/panel"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}
