@@ -66,20 +66,22 @@ KEYS = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\
 
 
 class VM:
-    def __init__(self, name, cd):
+    def __init__(self, name, cd, disk=True, vga="VGA", smp=4, memory=4096):
         self.name, self.log = name, work / f"{name}.log"
         self.log.unlink(missing_ok=True)
         (work / "qmp").unlink(missing_ok=True)
-        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", "4096",
-               "-display", "none", "-vga", "std", "-nic", "none", "-no-reboot",
+        cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(smp), "-m", str(memory),
+               "-display", "none", "-vga", "none", "-device", vga, "-nic", "none", "-no-reboot",
                "-drive", f"if=pflash,format=raw,readonly=on,file=/usr/share/qemu/{CODE}",
                "-drive", "if=pflash,format=raw,file=/tmp/work/vars.fd",
-               "-drive", "if=virtio,format=raw,file=/tmp/work/disk.img",
                "-serial", f"file:/tmp/work/{name}.log",
                "-debugcon", f"file:/tmp/work/{name}-firmware.log", "-global", "isa-debugcon.iobase=0x402", "-qmp", "unix:/tmp/work/qmp,server=on,wait=off"]
+        if disk:
+            cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/disk.img"]
+        if disk and cd:
+            cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/config.img"]
         if cd:
-            cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/config.img",
-                    "-drive", "if=none,id=stick,format=raw,readonly=on,file=/tmp/native.iso",
+            cmd += ["-drive", "if=none,id=stick,format=raw,readonly=on,file=/tmp/native.iso",
                     "-device", "qemu-xhci", "-device", "usb-storage,drive=stick,bootindex=0"]
         self.p = subprocess.Popen(tool(*cmd))
         for _ in range(100):
@@ -121,6 +123,11 @@ class VM:
                 keys.insert(0, "shift")
             self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in keys])
             time.sleep(0.05)
+
+    def press(self, chord, wait=0.0):
+        """Keys held together, by qemu's names: press("ctrl-shift-s")."""
+        self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in chord.split("-")])
+        time.sleep(wait)
 
     def text(self):
         return self.log.read_text(errors="replace") if self.log.exists() else ""

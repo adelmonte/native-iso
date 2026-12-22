@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Pictures of the desktop ISO's live session, in a headless VM.
+
+  vm/desktop ISO TOOLS WORK [WIDTH HEIGHT]
+
+Drawn in software, so slowly: the waits are long. Everything is typed on the
+VM's keyboard with the desktop's own keys (system/etc/niri/config.kdl in
+native-desktop). The pictures are WORK/desk-*.png, the loop WORK/desk-loop-*.png.
+"""
+import importlib.machinery, importlib.util, pathlib, sys, time
+
+size = [int(n) for n in sys.argv[4:6]] or [1920, 1080]
+sys.argv[4:] = ["/dev/null"]
+loader = importlib.machinery.SourceFileLoader("vmtest", str(pathlib.Path(__file__).with_name("test")))
+t = importlib.util.module_from_spec(importlib.util.spec_from_loader("vmtest", loader))
+sys.dont_write_bytecode = True
+loader.exec_module(t)
+
+code = t.tools / f"usr/share/qemu/{t.CODE}"
+(t.work / "vars.fd").write_bytes(t.empty_vars((4 << 20) - code.stat().st_size))
+for old in t.work.glob("desk-*.png"):
+    old.unlink()
+vm = t.VM("desk", True, disk=False, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=64", smp=8, memory=8192)
+
+time.sleep(75)
+vm.shot("1-start")
+
+# the launcher over an empty desktop, then with something typed
+vm.press("meta_l-spc", 4)
+vm.shot("2-launcher")
+vm.type("nat")
+time.sleep(3)
+vm.shot("3-launcher-search")
+vm.press("esc", 2)
+
+# files beside the editor
+vm.press("ctrl-shift-d", 6)
+vm.press("ctrl-shift-x", 6)
+vm.shot("4-files-editor")
+
+# the system monitor while something works
+vm.press("ctrl-shift-s", 6)
+vm.type("for i in 1 2 3; do sha256sum /usr/bin/* >/dev/null; done\n")
+vm.press("ctrl-shift-z", 8)
+vm.shot("5-nattop")
+
+# native's own screen
+vm.press("ctrl-shift-a", 6)
+vm.shot("6-native-tui")
+
+# the overview, then scrolling over the columns
+vm.press("alt-y", 3)
+vm.shot("7-overview")
+vm.press("alt-y", 3)
+n = 0
+for _ in range(4):
+    vm.press("ctrl-alt-left")
+    for _ in range(12):
+        vm.shot(f"loop-{n:03}")
+        n += 1
+
+# the installer, from the panel's own command
+vm.press("ctrl-shift-s", 5)
+vm.type("native-install-window & sleep 9\n")
+time.sleep(6)
+vm.shot("8-install")
+vm.stop()
+print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png") if "loop" not in p.name), f"and {n} of the loop")
