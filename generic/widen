@@ -20,6 +20,9 @@ grep -q AMDGPU "$l"
 n=$1/niri/package.build
 grep -q 'node == self.primary_node' "$n" || sed -i '/^prepare() {/,/^}/ s/^  cd .*/&\n  sed -i "s\/!egl_device.is_software(),\/!egl_device.is_software() || node == self.primary_node,\/" src\/backend\/tty.rs\n  grep -q "is_software() || node" src\/backend\/tty.rs/' "$n"
 grep -q 'node == self.primary_node' "$n"
+# scaling on NVIDIA cards needs clang to make their code, and llvm here can't
+sed -i '/^ *--enable-cuda-llvm \\$/d' "$1/ffmpeg/package.build"
+! grep -q cuda-llvm "$1/ffmpeg/package.build"
 # a commit of an open merge request, for GNOME Flashback: a fresh clone hasn't got it
 sed -i '/^  git cherry-pick -n 2b2eb1bb/d' "$1/adwaita-icon-theme-legacy/package.build"
-rm -f "$1"/{mesa,llvm,niri,adwaita-icon-theme-legacy}/.SRCINFO
+rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy}/.SRCINFO

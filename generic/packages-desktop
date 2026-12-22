@@ -138,3 +138,7 @@ x265
 zimg
 libsass
 sassc
+jemalloc
+llhttp
+libgit2
+libsamplerate
