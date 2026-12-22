@@ -1,0 +1,4 @@
+# Released by hand from its own checkout.
+[buildbot]
+source = "manual"
+manual = "0.1.0"

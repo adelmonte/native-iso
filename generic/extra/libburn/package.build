@@ -1,0 +1,25 @@
+# Maintainer: adelmonte
+
+pkgname=libburn
+pkgver=1.5.8
+pkgrel=1
+pkgdesc='Library for writing optical discs'
+arch=('x86_64')
+url='https://dev.lovelyhq.com/libburnia'
+license=('GPL-2.0-or-later')
+depends=('glibc')
+source=("https://files.libburnia-project.org/releases/$pkgname-$pkgver.tar.gz"{,.sig})
+sha256sums=('8e24dd99f5b7cafbecf0116d61b619ee89098e20263e6f47c793aaf4a98d6473'
+            'SKIP')
+validpgpkeys=('44BC9FD0D688EB007C4DD029E9CBDFC0ABC0A854') # Thomas Schmitt
+
+build() {
+  cd "$pkgname-1.5.8"
+  ./configure --prefix=/usr --disable-static
+  make
+}
+
+package() {
+  cd "$pkgname-1.5.8"
+  make DESTDIR="$pkgdir" install
+}

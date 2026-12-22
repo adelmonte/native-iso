@@ -1,0 +1,4 @@
+[libisofs]
+source = "regex"
+url = "https://files.libburnia-project.org/releases/"
+regex = 'libisofs-([\d.]+(?:\.pl\d+)?)\.tar\.gz'

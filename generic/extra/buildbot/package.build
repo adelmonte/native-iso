@@ -1,0 +1,45 @@
+# Maintainer: adelmonte
+pkgname=buildbot
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Builds a tree of build files from source, tuned for the CPU, into a signed repo'
+arch=('x86_64')
+url='https://github.com/adelmonte/buildbot'
+license=('GPL-3.0-or-later')
+replaces=('forge')
+conflicts=('forge')
+depends=('glibc' 'gcc-libs' 'native' 'package-build' 'bubblewrap' 'util-linux' 'libarchive' 'curl' 'git' 'gnupg' 'jq')
+optdepends=('nginx: serve the repo to clients')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('8fc17dd4e9aabd757d05196bdbb43e21152d4c2997701eef5f7dc8193c0a2b3c')
+options=('!lto')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/${CARGO_BUILD_TARGET:-.}/release/buildbot "$pkgdir/usr/bin/buildbot"
+  install -Dm644 contrib/buildbot.toml.example "$pkgdir/usr/share/doc/$pkgname/buildbot.toml.example"
+  install -Dm644 contrib/buildbot.toml "$pkgdir/usr/lib/supervisor/buildbot.toml"
+  install -Dm644 contrib/nginx-buildbot.conf "$pkgdir/usr/share/doc/$pkgname/nginx-buildbot.conf"
+  install -Dm755 contrib/buildbot-notify "$pkgdir/usr/bin/buildbot-notify"
+  install -Dm644 contrib/buildbot-notify.toml "$pkgdir/usr/lib/schedule-daemon/user/buildbot-notify.toml"
+  install -Dm644 contrib/buildbot-track.hook "$pkgdir/usr/share/doc/$pkgname/buildbot-track.hook"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 docs/HOW-IT-WORKS.md "$pkgdir/usr/share/doc/$pkgname/HOW-IT-WORKS.md"
+}

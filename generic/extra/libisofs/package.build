@@ -1,0 +1,25 @@
+# Maintainer: adelmonte
+
+pkgname=libisofs
+pkgver=1.5.8.pl01
+pkgrel=1
+pkgdesc='Library for making ISO 9660 images'
+arch=('x86_64')
+url='https://dev.lovelyhq.com/libburnia'
+license=('GPL-2.0-or-later')
+depends=('acl' 'glibc' 'zlib')
+source=("https://files.libburnia-project.org/releases/$pkgname-$pkgver.tar.gz"{,.sig})
+sha256sums=('ccbc3e7f43a0929691973539cef45f6468a3f3d72612af0b001a659957a045c7'
+            'SKIP')
+validpgpkeys=('44BC9FD0D688EB007C4DD029E9CBDFC0ABC0A854') # Thomas Schmitt
+
+build() {
+  cd "$pkgname-1.5.8"
+  ./configure --prefix=/usr --disable-static
+  make
+}
+
+package() {
+  cd "$pkgname-1.5.8"
+  make DESTDIR="$pkgdir" install
+}

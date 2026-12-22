@@ -1,0 +1,4 @@
+[squashfs-tools]
+source = "github"
+github = "plougher/squashfs-tools"
+use_latest_release = true
