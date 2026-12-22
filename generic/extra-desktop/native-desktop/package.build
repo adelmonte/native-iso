@@ -1,16 +1,16 @@
 # Maintainer: adelmonte
-# native-desktop, its defaults and its wallpapers: from a source tarball made with
+# native-desktop, its defaults, its wallpapers and its Firefox look: from a source tarball made with
 # git archive --prefix=native-desktop-$pkgver/ v$pkgver | gzip -n
 pkgbase=native-desktop
-pkgname=('native-desktop' 'native-desktop-defaults' 'native-backgrounds')
-pkgver=0.1.1
+pkgname=('native-desktop' 'native-desktop-defaults' 'native-backgrounds' 'native-desktop-firefox')
+pkgver=0.1.2
 pkgrel=1
 arch=('any')
 url='https://github.com/adelmonte/native-desktop'
 license=('GPL-3.0-or-later')
 makedepends=('librsvg')
 source=("native-desktop-$pkgver.tar.gz")
-sha256sums=('e3bc43d87c08d41f749a7fa61cb77ea2278790c9863cc88e363008829da91a45')
+sha256sums=('d9f73eb6154562a6409814a37ed89d5e5aa47a08880da8304358fe671a528cd2')
 
 build() {
     cd "native-desktop-$pkgver"
@@ -21,8 +21,9 @@ build() {
 
 package_native-desktop() {
     pkgdesc="native's desktop: niri, panel, launcher and the programs around them"
-    # Not packaged yet, to be added here: xdg-desktop-portal-tui (the file
-    # dialog), secret-service-plain (stored passwords), wpad.
+    # To be added here once they have a release and a package:
+    # xdg-desktop-portal-tui (the file dialog), secret-service-plain (stored
+    # passwords), wpad.
     depends=('native-desktop-defaults' 'native-backgrounds'
              # the session
              'niri' 'mesa' 'session-daemon' 'bus-daemon' 'panel' 'launcher' 'notification-daemon'
@@ -39,7 +40,8 @@ package_native-desktop() {
                 'wlsunset: a warmer screen at night (svctrl enable wlsunset)'
                 'text_expander: expands abbreviations as you type'
                 'lanlink: phone and LAN machines'
-                'firefox: a web browser')
+                'firefox: a web browser'
+                'native-desktop-firefox: Firefox in the look of the desktop, for new profiles')
 }
 
 package_native-desktop-defaults() {
@@ -72,4 +74,15 @@ package_native-backgrounds() {
     install -Dm644 -t "$pkgdir/usr/share/backgrounds/native" backgrounds/*.png
     ln -s native-slate.png "$pkgdir/usr/share/backgrounds/native/default.png"
     install -Dm644 -t "$pkgdir/usr/share/licenses/native-backgrounds" LICENSE
+}
+
+package_native-desktop-firefox() {
+    pkgdesc="Firefox in the look of native-desktop, for new profiles (Lepton and native's own rules)"
+    license=('MPL-2.0' 'MIT')
+    depends=('firefox' 'ttf-jetbrains-mono-nerd')
+    cd "native-desktop-$pkgver/firefox"
+    install -dm755 "$pkgdir/usr"
+    cp -rT --no-preserve=ownership root "$pkgdir/usr"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-firefox" LICENSE LICENSE.refined-findbar
+    install -Dm644 -t "$pkgdir/usr/share/doc/native-desktop-firefox" NOTICE CREDITS
 }
