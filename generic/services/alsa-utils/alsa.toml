@@ -1,0 +1,6 @@
+description = "Restore and save sound card levels"
+type = "oneshot"
+run = "alsactl restore"
+stop = "alsactl store"
+needs = ["early"]
+wants = ["udev-settle"]

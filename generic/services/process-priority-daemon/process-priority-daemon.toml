@@ -1,0 +1,4 @@
+description = "Process priority daemon"
+run = "process-priority-daemon"
+needs = ["early"]
+reload-signal = "HUP"
