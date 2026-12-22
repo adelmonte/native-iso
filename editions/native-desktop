@@ -1,6 +1,7 @@
 # The desktop ISO: the console ISO's packages, and native's desktop.
 @native
 native-desktop
+native-desktop-themes
 vulkan-intel
 vulkan-radeon
 # programs to start with

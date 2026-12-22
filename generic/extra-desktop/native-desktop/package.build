@@ -1,44 +1,48 @@
 # Maintainer: adelmonte
-# native-desktop, its defaults, its wallpapers and its Firefox look: from a source tarball made with
+# native-desktop, its defaults, its themes, its wallpapers and its Firefox look: from a source tarball made with
 # git archive --prefix=native-desktop-$pkgver/ v$pkgver | gzip -n
 pkgbase=native-desktop
-pkgname=('native-desktop' 'native-desktop-defaults' 'native-backgrounds' 'native-desktop-firefox')
-pkgver=0.1.2
+pkgname=('native-desktop' 'native-desktop-defaults' 'native-desktop-themes' 'native-backgrounds'
+         'native-desktop-firefox')
+pkgver=0.1.3
 pkgrel=1
 arch=('any')
 url='https://github.com/adelmonte/native-desktop'
 license=('GPL-3.0-or-later')
 makedepends=('librsvg')
 source=("native-desktop-$pkgver.tar.gz")
-sha256sums=('d9f73eb6154562a6409814a37ed89d5e5aa47a08880da8304358fe671a528cd2')
+sha256sums=('a1faeda12b36241717dc1897c831caa597c81f0990a41f31b0cf5784317aadfb')
 
 build() {
     cd "native-desktop-$pkgver"
     for f in backgrounds/*.svg; do
         rsvg-convert --width 3840 --keep-aspect-ratio "$f" -o "${f%.svg}.png"
     done
+    # the terminal tiles this one, a pixel to a pixel
+    rsvg-convert tiles/hexagons.svg -o tiles/hexagons.png
 }
 
 package_native-desktop() {
     pkgdesc="native's desktop: niri, panel, launcher and the programs around them"
-    # To be added here once they have a release and a package:
-    # xdg-desktop-portal-tui (the file dialog), secret-service-plain (stored
-    # passwords), wpad.
+    # To be added here once it has a release and a package:
+    # secret-service-plain (stored passwords).
     depends=('native-desktop-defaults' 'native-backgrounds'
              # the session
              'niri' 'mesa' 'session-daemon' 'bus-daemon' 'panel' 'launcher' 'notification-daemon'
              'idle-daemon' 'screenlock' 'wallpaper-daemon' 'wl-clip-persist' 'wl-clipboard'
-             'xdg-desktop-portal' 'xdg-desktop-portal-plain' 'xdg-utils'
+             'xdg-desktop-portal' 'xdg-desktop-portal-plain' 'xdg-desktop-portal-tui' 'xdg-utils'
              # sound and Bluetooth
              'pipewire' 'pipewire-alsa' 'pipewire-audio' 'pipewire-pulse' 'wireplumber' 'alsa-utils' 'bluez'
              # programs
              'terminal' 'file-browser-tui' 'natvim' 'native-tui' 'nattop' 'network-tui' 'audio-tui'
              'bluetooth-tui' 'music-tui' 'simplecal' 'emoji-picker-rs')
-    optdepends=('document-viewer: PDFs and comic books'
+    optdepends=('native-desktop-themes: the Nordic, Tela and Simp1e themes, used once installed'
+                'document-viewer: PDFs and comic books'
                 'mpv: video, and media links clicked in the terminal'
                 'ffmpeg: video thumbnails and the Convert menu in Files'
                 'wlsunset: a warmer screen at night (svctrl enable wlsunset)'
                 'text_expander: expands abbreviations as you type'
+                'wpad: a scratch notepad'
                 'lanlink: phone and LAN machines'
                 'firefox: a web browser'
                 'native-desktop-firefox: Firefox in the look of the desktop, for new profiles')
@@ -61,11 +65,23 @@ package_native-desktop-defaults() {
     cp -rT --no-preserve=ownership system "$pkgdir"
     install -dm755 "$pkgdir/etc/skel"
     cp -rT --no-preserve=ownership skel "$pkgdir/etc/skel"
+    install -Dm644 tiles/hexagons.png "$pkgdir/etc/skel/.config/terminal/background.png"
     install -dm755 "$pkgdir"/etc/skel/{Desktop,Documents,Downloads,Music,Pictures,Videos}
     chmod 750 "$pkgdir/etc/sudoers.d"
     chmod 440 "$pkgdir/etc/sudoers.d/native-desktop"
     install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-defaults" LICENSE licenses/*
     install -Dm644 README.md "$pkgdir/usr/share/doc/native-desktop-defaults/README.md"
+}
+
+package_native-desktop-themes() {
+    pkgdesc="Nordic, Tela and Simp1e as native-desktop's look"
+    # The icons and cursors are found by native-desktop-defaults' own index.theme
+    # files. GTK goes to its light theme when the one it is told isn't there, so
+    # only this package names Nordic.
+    depends=('native-desktop-defaults' 'nordic-theme' 'tela-icon-theme' 'simp1e-cursors')
+    cd "native-desktop-$pkgver"
+    install -Dm644 -t "$pkgdir/usr/share/glib-2.0/schemas" themes/*.gschema.override
+    install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-themes" LICENSE
 }
 
 package_native-backgrounds() {
