@@ -24,7 +24,7 @@ package_noto-fonts() {
               'noto-fonts-extra: additional variants (condensed, semi-bold, extra-light)')
   provides=(ttf-font)
 
-  cd notofonts
+  cd notofonts.github.io
   install -Dm644 fonts/*/hinted/ttf/*.tt[fc] -t "$pkgdir"/usr/share/fonts/noto
   install -Dm644 LICENSE -t "$pkgdir"/usr/share/licenses/noto-fonts
 
@@ -41,6 +41,6 @@ package_noto-fonts-extra() {
   pkgdesc+=' - additional variants'
   depends=(noto-fonts)
 
-  cd notofonts
+  cd notofonts.github.io
   install -Dm644 fonts/*/hinted/ttf/*{-Condensed,-Semi,-Extra}*.tt[fc] -t "$pkgdir"/usr/share/fonts/noto
 }
