@@ -37,7 +37,7 @@ always_stage = []
 # the build room has its own keyring (both repos' keys)
 never = ["*systemd*", "native-keyring"]
 stand_in = { systemd = [], native-keyring = [] }
-prefer = ["rust"]
+prefer = ["rust", "noto-fonts"]
 repos = [
   { name = "native-generic", server = "file://$dir/data/repo/native-generic" },
   { name = "$(basename "$seed_repo")", server = "file://$seed_repo" },
