@@ -22,12 +22,17 @@ label=$(tr 'a-z.' 'A-Z_' <<< "$edition" | tr '-' '_')_${release//./_}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 step() { echo ":: $*"; }
 
-mkdir -p "$work/keys"; cp "$key" "$work/keys/"
-config() { # REPO_DIR KEYRING_DIR
+# native looks for the keyring inside the root it installs into
+gpg --batch --yes --dearmor -o "$work/key.gpg" < "$key" 2>/dev/null || cp "$key" "$work/key.gpg"
+config() { # REPO_DIR KEYRING
   printf 'keyring = "%s"\n\n[[repos]]\nname = "%s"\nserver = "file://%s"\n' "$2" "$(basename "$repo")" "$1"
 }
-config "$repo" "$work/keys" > "$work/native.toml"
-nat() { native --root "$1" --config "$work/native.toml" install -y "${@:2}"; }
+config "$repo" /run/mkiso-key.gpg > "$work/native.toml"
+nat() { # ROOT PACKAGES
+  install -Dm644 "$work/key.gpg" "$1/run/mkiso-key.gpg"
+  native --root "$1" --config "$work/native.toml" install -y "${@:2}"
+  rm "$1/run/mkiso-key.gpg"
+}
 
 if [[ ! -x $tools/usr/bin/xorriso || ! -x $tools/usr/bin/mksquashfs ]]; then
   step "ISO tools"
@@ -52,7 +57,7 @@ sed -i 's/^run = .*/run = "agetty --autologin root --noclear {arg} 38400 linux"/
 for s in early getty@tty1 getty@tty2 bus-daemon log-daemon iwd network-daemon timesync-daemon; do
   : > "$root/etc/supervisor/enabled/$s"
 done
-config /run/native/repo /etc/native/keys > "$root/etc/native.toml"
+config /run/native/repo /etc/native/keys/buildbot.gpg > "$root/etc/native.toml"
 cp -rT "$here/live/root" "$root"
 sed "s/@RELEASE@/$release/" "$here/live/root/etc/issue" > "$root/etc/issue"
 

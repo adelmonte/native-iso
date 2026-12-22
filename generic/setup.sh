@@ -63,6 +63,8 @@ chown -R root:root "$dir/data/tree"
 install -dm700 "$dir/data/gnupg-signing"
 gpg --homedir "$dir/data/gnupg-signing" --batch --quiet --import "$seed_key"
 BUILDBOT_CONFIG="$dir/buildbot.toml" buildbot init
+# the source-signing public keys the seed's buildbot already has, newer subkeys included
+[[ ! -d $seed_tree/../gnupg-build ]] || { cp "$seed_tree/../gnupg-build/pubring.kbx" "$dir/data/gnupg-build/"; chown --reference="$dir/data/gnupg-build" "$dir/data/gnupg-build/pubring.kbx"; }
 
 # The keyring package carries this repo's key, not the seed's.
 k="$dir/data/tree/native-keyring"
