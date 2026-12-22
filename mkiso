@@ -23,7 +23,7 @@ label=$(tr 'a-z.' 'A-Z_' <<< "$edition" | tr '-' '_')_${release//./_}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 step() { echo ":: $*"; }
 
-# native looks for the keyring inside the root it installs into
+# native looks for its config and the keyring inside the root it installs into
 gpg --batch --yes --dearmor -o "$work/key.gpg" < "$key" 2>/dev/null || cp "$key" "$work/key.gpg"
 config() { # REPO_DIR KEYRING
   printf 'keyring = "%s"\n\n[[repos]]\nname = "%s"\nserver = "file://%s"\n' "$2" "$(basename "$repo")" "$1"
@@ -31,8 +31,9 @@ config() { # REPO_DIR KEYRING
 config "$repo" /run/mkiso-key.gpg > "$work/native.toml"
 nat() { # ROOT PACKAGES
   install -Dm644 "$work/key.gpg" "$1/run/mkiso-key.gpg"
-  native --root "$1" --config "$work/native.toml" install -y "${@:2}"
-  rm "$1/run/mkiso-key.gpg"
+  install -Dm644 "$work/native.toml" "$1/run/mkiso.toml"
+  native --root "$1" --config /run/mkiso.toml install -y "${@:2}"
+  rm "$1"/run/mkiso{-key.gpg,.toml}
 }
 
 if [[ ! -x $tools/usr/bin/xorriso || ! -x $tools/usr/bin/mksquashfs ]]; then
