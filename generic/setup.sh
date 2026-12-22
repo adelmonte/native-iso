@@ -16,6 +16,7 @@ mkdir -p "$dir/data/tree" "$dir/data/repo/native-generic"
 
 cat > "$dir/buildbot.toml" <<TOML
 data_dir = "$dir/data"
+native = "/usr/bin/native"
 repo_name = "native-generic"
 march = "x86-64"
 rust_target_cpu = "x86-64"
