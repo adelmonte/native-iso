@@ -1,17 +1,17 @@
 # Maintainer: adelmonte
-# native-desktop, its defaults, its themes, its wallpapers and its Firefox look: from a source tarball made with
+# native-desktop, its defaults, its icons, its themes, its wallpapers and its Firefox look: from a source tarball made with
 # git archive --prefix=native-desktop-$pkgver/ v$pkgver | gzip -n
 pkgbase=native-desktop
-pkgname=('native-desktop' 'native-desktop-defaults' 'native-desktop-themes' 'native-backgrounds'
-         'native-desktop-firefox')
-pkgver=0.1.3
+pkgname=('native-desktop' 'native-desktop-defaults' 'native-desktop-icons' 'native-desktop-themes'
+         'native-backgrounds' 'native-desktop-firefox')
+pkgver=0.1.4
 pkgrel=1
 arch=('any')
 url='https://github.com/adelmonte/native-desktop'
 license=('GPL-3.0-or-later')
 makedepends=('librsvg')
 source=("native-desktop-$pkgver.tar.gz")
-sha256sums=('a1faeda12b36241717dc1897c831caa597c81f0990a41f31b0cf5784317aadfb')
+sha256sums=('5f72114a24a892019338b730cb55cd3fad04d06b9bcf787cb4cbc1ac2a7caee7')
 
 build() {
     cd "native-desktop-$pkgver"
@@ -36,12 +36,13 @@ package_native-desktop() {
              # programs
              'terminal' 'file-browser-tui' 'natvim' 'native-tui' 'nattop' 'network-tui' 'audio-tui'
              'bluetooth-tui' 'music-tui' 'simplecal' 'emoji-picker-rs')
-    optdepends=('native-desktop-themes: the Nordic, Tela and Simp1e themes, used once installed'
+    optdepends=('native-desktop-themes: the Nordic and Simp1e themes, used once installed'
                 'document-viewer: PDFs and comic books'
                 'mpv: video, and media links clicked in the terminal'
                 'ffmpeg: video thumbnails and the Convert menu in Files'
                 'wlsunset: a warmer screen at night (svctrl enable wlsunset)'
                 'text_expander: expands abbreviations as you type'
+                'hunspell-en_us: spelling in natvim'
                 'wpad: a scratch notepad'
                 'lanlink: phone and LAN machines'
                 'firefox: a web browser'
@@ -50,11 +51,13 @@ package_native-desktop() {
 
 package_native-desktop-defaults() {
     pkgdesc="The settings native-desktop starts with: niri, fish, panel, terminal and more"
-    depends=('fish' 'bash' 'init-sv' 'sudo' 'glib2' 'libpulse' 'jq' 'sqlite'
+    depends=('fish' 'bash' 'init-sv' 'sudo' 'util-linux' 'glib2' 'gsettings-desktop-schemas'
+             'libpulse' 'jq' 'sqlite'
              # what the shell's commands use
              'eza' 'bat' 'fd' 'fzf' 'gdu' 'ripgrep' 'rgrc' 'tree' 'zoxide' 'doggo' 'mtr'
              # fonts and icons the settings name
-             'ttf-jetbrains-mono-nerd' 'papirus-icon-theme' 'adwaita-icon-theme' 'default-cursors')
+             'ttf-jetbrains-mono-nerd' 'native-desktop-icons' 'papirus-icon-theme'
+             'adwaita-icon-theme' 'default-cursors')
     optdepends=('duf: df as a table'
                 'git-delta: diff side by side'
                 'python: copy-select (Alt+H), and cat for .docx'
@@ -73,12 +76,22 @@ package_native-desktop-defaults() {
     install -Dm644 README.md "$pkgdir/usr/share/doc/native-desktop-defaults/README.md"
 }
 
+package_native-desktop-icons() {
+    pkgdesc="Tela's folders in Nord blue, with Papirus for every other icon"
+    license=('GPL-3.0-only')
+    depends=('papirus-icon-theme' 'hicolor-icon-theme')
+    conflicts=('tela-icon-theme')
+    cd "native-desktop-$pkgver/icons"
+    install -dm755 "$pkgdir/usr/share/icons"
+    cp -r --no-preserve=ownership Tela Tela-nord Tela-nord-dark Tela-nord-light "$pkgdir/usr/share/icons"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-icons" COPYING AUTHORS CREDITS
+}
+
 package_native-desktop-themes() {
-    pkgdesc="Nordic, Tela and Simp1e as native-desktop's look"
-    # The icons and cursors are found by native-desktop-defaults' own index.theme
-    # files. GTK goes to its light theme when the one it is told isn't there, so
+    pkgdesc="Nordic and Simp1e as native-desktop's look"
+    # The cursors are found by native-desktop-defaults' own index.theme file. GTK goes to its light theme when the one it is told isn't there, so
     # only this package names Nordic.
-    depends=('native-desktop-defaults' 'nordic-theme' 'tela-icon-theme' 'simp1e-cursors')
+    depends=('native-desktop-defaults' 'nordic-theme' 'simp1e-cursors')
     cd "native-desktop-$pkgver"
     install -Dm644 -t "$pkgdir/usr/share/glib-2.0/schemas" themes/*.gschema.override
     install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-themes" LICENSE
