@@ -192,4 +192,5 @@ def main():
     print(f"booted from the disk: look at {work}/disk-booted.png")
 
 
-main()
+if __name__ == "__main__":
+    main()

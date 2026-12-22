@@ -1,0 +1,5 @@
+# The desktop ISO: the console ISO's packages, and native's desktop.
+@native
+native-desktop
+vulkan-intel
+vulkan-radeon

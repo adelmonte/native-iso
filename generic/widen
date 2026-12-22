@@ -1,0 +1,23 @@
+#!/bin/bash
+# widen TREE: the seed tree's mesa and llvm are for one machine's graphics; an ISO
+# needs every card's drivers, and niri has to run in a VM without any.
+set -euo pipefail
+m=$1/mesa/package.build l=$1/llvm/package.build
+if ! grep -q radeonsi "$m"; then
+  sed -i -e 's/gallium-drivers=iris,llvmpipe/gallium-drivers=iris,crocus,i915,radeonsi,r600,r300,nouveau,virgl,svga,llvmpipe/' \
+    -e 's/vulkan-drivers=intel$/vulkan-drivers=intel,amd/' \
+    -e 's/^  vulkan-intel$/  vulkan-intel\n  vulkan-radeon/' \
+    -e 's|^    _pick vkdevice \$libdir.*|    _pick vkradeon $libdir/libvulkan_radeon.so\n    _pick vkradeon usr/share/vulkan/icd.d/radeon_icd.json\n    [ ! -e usr/share/drirc.d/00-radv-defaults.conf ] \|\| _pick vkradeon usr/share/drirc.d/00-radv-defaults.conf\n\n&|' "$m"
+  # vulkan-radeon is vulkan-intel's function with the other driver
+  sed -n '/^package_vulkan-intel()/,/^}/p' "$m" | sed -e 's/vulkan-intel/vulkan-radeon/' -e 's/for Intel GPUs/for AMD GPUs/' -e 's/^    libgcc$/    libelf\n    libgcc/' -e 's/vkintel/vkradeon/' > "$m.radeon"
+  { echo; cat "$m.radeon"; } >> "$m"; rm "$m.radeon"
+fi
+sed -i "s/LLVM_TARGETS_TO_BUILD='X86;BPF/LLVM_TARGETS_TO_BUILD='X86;AMDGPU;BPF/" "$l"
+[ "$(grep -cE 'radeonsi|vulkan-drivers=intel,amd|^  vulkan-radeon$|^package_vulkan-radeon|_pick vkradeon' "$m")" -ge 6 ]
+grep -q AMDGPU "$l"
+# niri draws in software when the first card has nothing better. It refuses that
+# everywhere, for trouble it makes beside a second card.
+n=$1/niri/package.build
+grep -q 'node == self.primary_node' "$n" || sed -i '/^prepare() {/,/^}/ s/^  cd .*/&\n  sed -i "s\/!egl_device.is_software(),\/!egl_device.is_software() || node == self.primary_node,\/" src\/backend\/tty.rs\n  grep -q "is_software() || node" src\/backend\/tty.rs/' "$n"
+grep -q 'node == self.primary_node' "$n"
+rm -f "$1"/{mesa,llvm,niri}/.SRCINFO

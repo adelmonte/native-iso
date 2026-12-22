@@ -1,0 +1,59 @@
+# Maintainer: adelmonte
+# native-desktop and native-desktop-defaults: from a source tarball made with
+# git archive --prefix=native-desktop-$pkgver/ v$pkgver | gzip -n
+pkgbase=native-desktop
+pkgname=('native-desktop' 'native-desktop-defaults')
+pkgver=0.1.0
+pkgrel=1
+arch=('any')
+url='https://github.com/adelmonte/native-desktop'
+license=('GPL-3.0-or-later')
+source=("native-desktop-$pkgver.tar.gz")
+sha256sums=('4fd8e299d221fc00c7a1d7f5166e1ec750ac739f798dafa24ad262a4ba06d1ba')
+
+package_native-desktop() {
+    pkgdesc="native's desktop: niri, panel, launcher and the programs around them"
+    # Not packaged yet, to be added here: xdg-desktop-portal-tui (the file
+    # dialog), secret-service-plain (stored passwords), wpad.
+    depends=('native-desktop-defaults'
+             # the session
+             'niri' 'mesa' 'session-daemon' 'bus-daemon' 'panel' 'launcher' 'notification-daemon'
+             'idle-daemon' 'screenlock' 'wallpaper-daemon' 'wl-clip-persist' 'wl-clipboard'
+             'xdg-desktop-portal' 'xdg-desktop-portal-plain' 'xdg-utils'
+             # sound and Bluetooth
+             'pipewire' 'pipewire-alsa' 'pipewire-audio' 'pipewire-pulse' 'wireplumber' 'alsa-utils' 'bluez'
+             # programs
+             'terminal' 'file-browser-tui' 'natvim' 'native-tui' 'nattop' 'network-tui' 'audio-tui'
+             'bluetooth-tui' 'music-tui' 'simplecal' 'emoji-picker-rs')
+    optdepends=('document-viewer: PDFs and comic books'
+                'mpv: video, and media links clicked in the terminal'
+                'ffmpeg: video thumbnails and the Convert menu in Files'
+                'wlsunset: a warmer screen at night (svctrl enable wlsunset)'
+                'text_expander: expands abbreviations as you type'
+                'lanlink: phone and LAN machines'
+                'firefox: a web browser')
+}
+
+package_native-desktop-defaults() {
+    pkgdesc="The settings native-desktop starts with: niri, fish, panel, terminal and more"
+    depends=('fish' 'bash' 'init-sv' 'sudo' 'glib2' 'libpulse' 'jq' 'sqlite'
+             # what the shell's commands use
+             'eza' 'bat' 'fd' 'fzf' 'gdu' 'ripgrep' 'rgrc' 'tree' 'zoxide' 'doggo' 'mtr'
+             # fonts and icons the settings name
+             'ttf-jetbrains-mono-nerd' 'papirus-icon-theme' 'adwaita-icon-theme' 'default-cursors')
+    optdepends=('duf: df as a table'
+                'git-delta: diff side by side'
+                'python: copy-select (Alt+H), and cat for .docx'
+                'iw: scan, the Wi-Fi signal monitor')
+    backup=('etc/niri/config.kdl' 'etc/xdg/screenlock/config.toml' 'etc/sudoers.d/native-desktop'
+            'etc/fonts/conf.d/50-native-desktop.conf')
+    cd "native-desktop-$pkgver"
+    cp -rT --no-preserve=ownership system "$pkgdir"
+    install -dm755 "$pkgdir/etc/skel"
+    cp -rT --no-preserve=ownership skel "$pkgdir/etc/skel"
+    install -dm755 "$pkgdir"/etc/skel/{Desktop,Documents,Downloads,Music,Pictures,Videos}
+    chmod 750 "$pkgdir/etc/sudoers.d"
+    chmod 440 "$pkgdir/etc/sudoers.d/native-desktop"
+    install -Dm644 -t "$pkgdir/usr/share/licenses/native-desktop-defaults" LICENSE licenses/*
+    install -Dm644 README.md "$pkgdir/usr/share/doc/native-desktop-defaults/README.md"
+}

@@ -6,17 +6,19 @@
 #   REPO     the package repo the ISO is made from and carries
 #   KEY      the public key REPO is signed with
 #   WORK     a directory for the root, the tools' root and the finished ISO
-# With TREE=<dir>, the build files of REPO's packages go along.
+# With TREE=<dir>, the build files of REPO's packages go along. An edition with
+# native-desktop needs its source: DESKTOP=<dir>, or beside this one.
 # The ISO tools come from REPO too, into WORK/tools; nothing is installed on
 # the host. UEFI only.
 set -euo pipefail
-(( $# == 5 )) || { sed -n '2,12p' "$0"; exit 1; }
+(( $# == 5 )) || { sed -n '2,14p' "$0"; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
 edition=$1 release=$2 repo=$(realpath "$3") key=$(realpath "$4")
 mkdir -p "$5"; work=$(realpath "$5")
 [[ -f $here/editions/$edition ]] || { echo "no edition $edition"; exit 1; }
 (( EUID == 0 )) || { echo "run as root"; exit 1; }
 [[ $work != / ]] || exit 1
+desktop=${DESKTOP:-$here/../native-desktop}
 root=$work/$edition/root tools=$work/tools iso=$work/$edition/iso ird=$work/$edition/initramfs
 name=$edition-$release-x86_64
 label=$(tr 'a-z.' 'A-Z_' <<< "$edition" | tr '-' '_')_${release//./_}
@@ -45,7 +47,13 @@ intools() { bwrap --bind "$tools" / --dev /dev --proc /proc --tmpfs /tmp --bind 
 
 step "live system"
 rm -rf --one-file-system "$work/$edition"; mkdir -p "$root" "$iso/EFI/BOOT" "$iso/native/repo" "$ird"
-mapfile -t pkgs < <(sed 's/#.*//' "$here/editions/$edition" | xargs -n1)
+listed() { # EDITION: its packages; a line @other stands for all of other's
+  local p
+  for p in $(sed 's/#.*//' "$here/editions/$1"); do
+    if [[ $p = @* ]]; then listed "${p#@}"; else echo "$p"; fi
+  done
+}
+mapfile -t pkgs < <(listed "$edition")
 nat "$root" "${pkgs[@]}"
 
 step "live settings"
@@ -62,6 +70,10 @@ done
 config /run/native/repo /etc/native/keys/buildbot.gpg > "$root/etc/native.toml"
 cp -rT "$here/live/root" "$root"
 sed "s/@RELEASE@/$release/" "$here/live/root/etc/issue" > "$root/etc/issue"
+if [[ " ${pkgs[*]} " = *" native-desktop "* ]]; then
+  "$desktop/live/setup" "$root"
+  : > "$root/etc/supervisor/enabled/session-daemon"
+fi
 
 step "initramfs"
 kver=$(basename "$(dirname "$(ls "$root"/usr/lib/modules/*/vmlinuz)")")
