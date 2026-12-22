@@ -1,0 +1,7 @@
+
+ native @RELEASE@, live system (runs from memory)
+
+ Install:   native-install
+ Wi-Fi:     iwctl
+ By hand:   sfdisk, mkfs.*, native --root /mnt install, native-chroot, native-boot
+

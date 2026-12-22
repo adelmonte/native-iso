@@ -1,0 +1,98 @@
+#!/bin/bash
+# Build a native ISO. Run as root on a host that can run the repo's packages:
+#   mkiso EDITION RELEASE REPO KEY WORK
+#   EDITION  a file in editions/: the packages of the live system
+#   RELEASE  for the file name and label, like 2026.12
+#   REPO     the package repo the ISO is made from and carries
+#   KEY      the public key REPO is signed with
+#   WORK     a directory for the root, the tools' root and the finished ISO
+# The ISO tools come from REPO too, into WORK/tools; nothing is installed on
+# the host. UEFI only.
+set -euo pipefail
+(( $# == 5 )) || { sed -n '2,11p' "$0"; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd)
+edition=$1 release=$2 repo=$(realpath "$3") key=$(realpath "$4")
+mkdir -p "$5"; work=$(realpath "$5")
+[[ -f $here/editions/$edition ]] || { echo "no edition $edition"; exit 1; }
+(( EUID == 0 )) || { echo "run as root"; exit 1; }
+[[ $work != / ]] || exit 1
+root=$work/$edition/root tools=$work/tools iso=$work/$edition/iso ird=$work/$edition/initramfs
+name=$edition-$release-x86_64
+label=$(tr 'a-z.' 'A-Z_' <<< "$edition" | tr '-' '_')_${release//./_}
+export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
+step() { echo ":: $*"; }
+
+mkdir -p "$work/keys"; cp "$key" "$work/keys/"
+config() { # REPO_DIR KEYRING_DIR
+  printf 'keyring = "%s"\n\n[[repos]]\nname = "%s"\nserver = "file://%s"\n' "$2" "$(basename "$repo")" "$1"
+}
+config "$repo" "$work/keys" > "$work/native.toml"
+nat() { native --root "$1" --config "$work/native.toml" install -y "${@:2}"; }
+
+if [[ ! -x $tools/usr/bin/xorriso || ! -x $tools/usr/bin/mksquashfs ]]; then
+  step "ISO tools"
+  rm -rf --one-file-system "$tools"; mkdir -p "$tools"
+  nat "$tools" native-base libisoburn squashfs-tools mtools dosfstools cpio
+fi
+intools() { bwrap --bind "$tools" / --dev /dev --proc /proc --tmpfs /tmp --bind "$work" "$work" "$@"; }
+
+step "live system"
+rm -rf --one-file-system "$work/$edition"; mkdir -p "$root" "$iso/EFI/BOOT" "$iso/native/repo" "$ird"
+mapfile -t pkgs < <(sed 's/#.*//' "$here/editions/$edition" | xargs -n1)
+nat "$root" "${pkgs[@]}"
+
+step "live settings"
+echo native > "$root/etc/hostname"
+echo 'LANG=C.UTF-8' > "$root/etc/locale.conf"
+printf '# The live system runs from memory.\n' > "$root/etc/fstab"
+mkdir -p "$root/etc/supervisor/enabled" "$root/etc/native"
+cp -t "$root/etc/supervisor" "$root"/usr/share/init-sv/examples/system/{binfmt,console-font,device-nodes,early,filesystems,fsck-root,getty@,hardware-clock,hostname,iwd,kernel-filesystems,kernel-modules,keymap,login-records,loopback,random-seed,root-rw,sshd,swap,sysctl,sysusers,tmpfiles,udev-settle,udev-trigger,udevd}.toml
+# a root shell on the first consoles, no password
+sed -i 's/^run = .*/run = "agetty --autologin root --noclear {arg} 38400 linux"/' "$root/etc/supervisor/getty@.toml"
+for s in early getty@tty1 getty@tty2 bus-daemon log-daemon iwd network-daemon timesync-daemon; do
+  : > "$root/etc/supervisor/enabled/$s"
+done
+config /run/native/repo /etc/native/keys > "$root/etc/native.toml"
+cp -rT "$here/live/root" "$root"
+sed "s/@RELEASE@/$release/" "$here/live/root/etc/issue" > "$root/etc/issue"
+
+step "initramfs"
+kver=$(basename "$(dirname "$(ls "$root"/usr/lib/modules/*/vmlinuz)")")
+mkdir -p "$ird"/{bin,dev,proc,sys,run,newroot,modules}
+cp "$root/usr/bin/busybox" "$ird/bin/"
+sed "s/@LABEL@/$label/" "$here/live/init" > "$ird/init"; chmod 755 "$ird/init"
+for m in $(sed 's/#.*//' "$here/live/modules"); do
+  modprobe -d "$root/usr" -S "$kver" --show-depends "$m" 2>/dev/null || true
+done | awk '$1 == "insmod" && !seen[$2]++ { print $2 }' | while read -r f; do
+  b=$(basename "$f" .zst)
+  zstd -dqc "$f" > "$ird/modules/$b"
+  echo "$b"
+done > "$ird/modules/order"
+[[ -s $ird/modules/order ]] || { echo "no modules for the initramfs"; exit 1; }
+(cd "$ird" && find . -print0 | LC_ALL=C sort -z | intools --chdir "$ird" cpio -0 -o -H newc -R 0:0 --quiet) | zstd -q -10 > "$work/$edition/initramfs.img"
+
+step "boot image"
+ukigen build --output="$iso/EFI/BOOT/BOOTX64.EFI" --linux="$root/usr/lib/modules/$kver/vmlinuz" --uname="$kver" \
+  --initrd="$work/$edition/initramfs.img" --stub="$root/usr/lib/ukigen/linuxx64.efi.stub" \
+  --os-release=@"$root/usr/lib/os-release" --cmdline="rw quiet loglevel=4 console=ttyS0 console=tty0"
+esp=$work/$edition/esp.img
+size=$(( $(stat -c %s "$iso/EFI/BOOT/BOOTX64.EFI") / 1048576 + 8 ))
+truncate -s "${size}M" "$esp"
+intools mkfs.fat -F 32 -n NATIVEBOOT "$esp" > /dev/null
+intools mmd -i "$esp" ::/EFI ::/EFI/BOOT
+intools mcopy -i "$esp" "$iso/EFI/BOOT/BOOTX64.EFI" ::/EFI/BOOT/
+rm -r "$iso/EFI"
+
+step "root image"
+intools mksquashfs "$root" "$iso/native/root.sfs" -comp zstd -Xcompression-level 15 -noappend -quiet -no-progress
+
+step "package repo"
+cp -L "$repo"/index.toml* "$repo"/*.native.tar.zst "$repo"/*.native.tar.zst.sig "$iso/native/repo/"
+[[ -z ${TREE:-} ]] || cp -r "$TREE" "$iso/native/tree"
+
+step "$name.iso"
+intools xorriso -as mkisofs -iso-level 3 -r -J -joliet-long -V "$label" -o "$work/$name.iso" \
+  -append_partition 2 0xef "$esp" -appended_part_as_gpt \
+  -e --interval:appended_partition_2:all:: -no-emul-boot -partition_offset 16 "$iso" 2>&1 | tail -3
+(cd "$work" && sha256sum "$name.iso" > "$name.iso.sha256")
+ls -lh "$work/$name.iso"

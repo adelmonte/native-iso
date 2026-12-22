@@ -1,0 +1,33 @@
+#!/bin/busybox sh
+# The live ISO's initramfs: find the ISO by its label, put a RAM overlay over
+# its root image, and start that system's init.
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mountpoint -q /dev || mount -t devtmpfs dev /dev
+mount -t tmpfs -o mode=755,nosuid,nodev run /run
+
+fail() {
+  echo "native: $1. This is a shell in the initramfs; 'reboot -f' restarts."
+  exec setsid cttyhack sh
+}
+
+while read -r m; do insmod "/modules/$m" 2>/dev/null; done < /modules/order
+
+label=@LABEL@
+mkdir -p /run/native/iso /run/native/rw /run/native/root /newroot
+n=0
+until dev=$(findfs "LABEL=$label" 2>/dev/null) && mount -t iso9660 -o ro "$dev" /run/native/iso 2>/dev/null; do
+  n=$((n + 1))
+  [ $n -le 60 ] || fail "no disk or disc labelled $label found"
+  sleep 0.5
+done
+mount -t squashfs -o ro,loop /run/native/iso/native/root.sfs /run/native/root || fail "couldn't open the root image"
+mount -t tmpfs -o mode=755 rw /run/native/rw
+mkdir -p /run/native/rw/upper /run/native/rw/work /run/native/repo
+mount -t overlay -o lowerdir=/run/native/root,upperdir=/run/native/rw/upper,workdir=/run/native/rw/work live /newroot || fail "couldn't set up the overlay"
+mount --bind /run/native/iso/native/repo /run/native/repo
+
+for d in proc sys dev run; do mount --move /$d /newroot/$d; done
+exec switch_root /newroot /sbin/init

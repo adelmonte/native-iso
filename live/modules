@@ -1,0 +1,8 @@
+# Loaded, with what they need, before the ISO is looked for. Missing or
+# built-in ones are skipped.
+loop squashfs overlay isofs
+sr_mod cdrom usb-storage uas sd_mod
+xhci-pci ehci-pci uhci-hcd ohci-pci
+ahci ata_piix nvme vmd
+mmc_block sdhci-pci sdhci-acpi
+virtio_pci virtio_blk virtio_scsi
