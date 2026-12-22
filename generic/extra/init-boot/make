@@ -54,7 +54,7 @@ dinit)
 	mkdir -p "$to/etc/dinit.d/boot.d" "$to/etc/dinit" "$to/usr/bin"
 	cat >"$to/usr/lib/dinit.d/boot" <<-'EOF'
 		# What dinit starts: the early boot, then a link in boot.d for each service
-		# (dinitctl enable NAME). A failed early boot still leaves the logins.
+		# (dinit-services enable NAME). A failed early boot still leaves the logins.
 		type = internal
 		waits-for: early
 		waits-for.d: /etc/dinit.d/boot.d
@@ -63,6 +63,7 @@ dinit)
 	echo "options: starts-rwfs" >>"$to/usr/lib/dinit.d/pseudo-filesystems"
 	echo "PATH=/usr/local/bin:/usr/bin" >"$to/etc/dinit/environment"
 	ln -s dinit "$to/usr/bin/init"
+	install "$here/services" "$to/usr/bin/dinit-services"
 	for n in reboot poweroff halt shutdown; do ln -s "dinit-$n" "$to/usr/bin/$n"; done
 	;;
 openrc)
@@ -91,6 +92,7 @@ runit)
 	# runit halts and switches off alike.
 	power 'runit-init 6' 'runit-init 0' 'runit-init 0'
 	ln -s runit-init "$to/usr/bin/init"
+	install "$here/services" "$to/usr/bin/runit-services"
 	;;
 s6)
 	mkdir -p "$to/etc/s6-rc/enabled" "$to/etc/s6-rc/sources"

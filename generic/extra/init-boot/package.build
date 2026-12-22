@@ -10,15 +10,16 @@ arch=('any')
 url='https://github.com/adelmonte/init-sv'
 license=('GPL-3.0-or-later')
 makedepends=('init-sv' 'package-build')
-_files=(make power pseudo-filesystems.toml udevd-early runit-1 runit-2 runit-3 runit-ctrlaltdel
+_files=(make power services pseudo-filesystems.toml udevd-early runit-1 runit-2 runit-3 runit-ctrlaltdel
         s6-init s6-rc.init s6-runlevel s6-rc.shutdown s6-rc.shutdown.final s6-services s6-setup)
 source=("${_files[@]}")
-sha256sums=('7713a7e87337616832e7c9d3ce8782a7e36da0e9d536c7bc8013ac08a7d40505'
+sha256sums=('ac470721add1a5cef1ac50683d77555d795422124f7df4ca66dcc57ee162452a'
             '6e00ccfd20eaa49ccaa87103da8c1315df3243b2ef1834e0f5ed57a104ca72c4'
+            '4ce492ed0a42b27bf45ed76c954b90ea6e594010bae583467cd7a43c19101cb8'
             'f6d8ee5be4abada6be49edc899e73ce51b2157abb5e4a224a6122fe08d3b45c3'
             '6fb66579eb352ff5b875035c0bbea684b89c84e32f1333c97d2ce852afcb3271'
             '5d5fe4f1d7eff1c6c01ce468425a3a54209ec2424498cbcf86d035d551128d97'
-            'dab73136cef475ad19b53af3921b9610f5ec1f2ee9d383688e602ef4e8fce225'
+            '4ddc0e556ee5adf185d393f71eee0b2b9cb2cce6a71eb229e50e8858ff8bde53'
             '230770d410017e30a9aadee29b50944db6ce8a0520ec56a33843c50268fff048'
             '8cdf06c239767657e65628dada4f3d5b856128c6fc1c89ee99ff7b40b27193d9'
             '30ab82790f75faf17ef74429ada90f08e4d3b2434c1e518dcae420886221cd56'
