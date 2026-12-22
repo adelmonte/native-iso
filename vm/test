@@ -9,7 +9,7 @@ native-install config for /dev/vda with password hashes in it. The live
 system has no remote way in, so the one command that starts the install is
 typed on the VM's keyboard; the rest is a script on a small second disk.
 """
-import json, pathlib, shutil, socket, subprocess, sys, time
+import json, pathlib, shutil, socket, struct, subprocess, sys, time, zlib
 
 iso, tools, work, config = (pathlib.Path(a).resolve() for a in sys.argv[1:5])
 work.mkdir(parents=True, exist_ok=True)
@@ -71,7 +71,18 @@ class VM:
                 sys.exit(f"{cmd}: {r['error']}")
 
     def shot(self, what):
-        self.qmp("screendump", filename=f"/tmp/work/{self.name}-{what}.png", format="png")
+        """A picture of the VM's screen. This qemu only writes PPM: made a PNG here."""
+        ppm = work / "shot.ppm"
+        self.qmp("screendump", filename="/tmp/work/shot.ppm")
+        magic, size, _, data = ppm.read_bytes().split(b"\n", 3)
+        assert magic == b"P6"
+        w, h = map(int, size.split())
+        rows = b"".join(b"\0" + data[y * w * 3:(y + 1) * w * 3] for y in range(h))
+        chunk = lambda kind, body: struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+        (work / f"{self.name}-{what}.png").write_bytes(
+            b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+        ppm.unlink()
 
     def type(self, text):
         for c in text:
