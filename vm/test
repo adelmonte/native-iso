@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Install from an ISO in a headless VM, unattended, and boot the result.
 
-  vm/test ISO TOOLS WORK CONFIG
+  vm/test ISO TOOLS WORK CONFIG [INSTALLER]
 
 TOOLS is a root holding qemu and mtools (mkiso's kind), run with bwrap. WORK
 gets the disk, the serial logs and screenshots of the VM. CONFIG is a
-native-install config for /dev/vda with password hashes in it. The live
+native-install config for /dev/vda with password hashes in it. INSTALLER is a
+native-install to try in place of the ISO's own. With a file named password
+beside CONFIG, root's, the installed system is logged in to and checked. The live
 system has no remote way in, so the one command that starts the install is
 typed on the VM's keyboard; the rest is a script on a small second disk.
 """
-import json, pathlib, shutil, socket, struct, subprocess, sys, time, zlib
+import json, pathlib, shutil, socket, struct, subprocess, sys, time, uuid, zlib
 
 iso, tools, work, config = (pathlib.Path(a).resolve() for a in sys.argv[1:5])
 work.mkdir(parents=True, exist_ok=True)
@@ -17,6 +19,7 @@ work.mkdir(parents=True, exist_ok=True)
 GO = """#!/bin/sh
 exec > /dev/ttyS0 2>&1
 echo VMTEST start
+[ ! -e /mnt2/installer ] || { mkdir -p /run/bin; cp /mnt2/installer /run/bin/native-install; chmod 755 /run/bin/native-install; export PATH=/run/bin:$PATH; }
 native-install --config /mnt2/install.toml --yes < /dev/null
 r=$?
 tail -n 40 /var/log/native-install.log
@@ -27,12 +30,38 @@ svctrl poweroff
 """
 
 
+# typed on the installed system, whose answer comes over the serial line
+CHECK = "(echo VMCHECK; uname -a; findmnt /; findmnt /boot; swapon; svctrl list; native check; efibootmgr; echo VMCHECK end) >/dev/ttyS0 2>&1"
+
+
 def tool(*cmd, **kw):
     dev = ["--dev-bind", "/dev/kvm", "/dev/kvm"]
     return ["bwrap", "--ro-bind", str(tools), "/", "--dev", "/dev", *dev, "--proc", "/proc", "--tmpfs", "/tmp",
             "--bind", str(work), "/tmp/work", "--ro-bind", str(iso), "/tmp/native.iso", "--die-with-parent", *cmd]
 
 
+CODE = "edk2-x86_64-code.fd"
+
+
+def empty_vars(size):
+    """Flash without any UEFI variables in it, as edk2's OvmfPkg/VarStore.fdf.inc
+    lays out its 4 MiB build. qemu doesn't ship one for x86_64 alone."""
+    guid = lambda g: uuid.UUID(g).bytes_le
+    assert size == 0x84000
+    fv = bytearray(16) + guid("fff12b8d-7696-4c8b-a985-2747075b4f50") + struct.pack(
+        "<Q4sIHHHBBIIII", size, b"_FVH", 0x4FEFF, 0x48, 0, 0, 0, 2, size >> 12, 0x1000, 0, 0)
+    struct.pack_into("<H", fv, 0x32, -sum(struct.unpack("<36H", fv)) & 0xFFFF)
+    store = guid("aaf32c78-947b-439a-a180-2e144ec37792") + struct.pack("<IBBHI", 0x40000 - 0x48, 0x5A, 0xFE, 0, 0)
+    flash = bytearray(b"\xff" * size)
+    flash[: 0x48 + len(store)] = fv + store
+    head = guid("9e58292b-7c68-497d-a0ce-6500fd9f1b95") + b"\xff" * 8 + struct.pack("<Q", 0xFE0)
+    # the checksum is over the header with these fields erased
+    crc = zlib.crc32(head)
+    flash[0x41000:0x41020] = head[:16] + struct.pack("<I", crc) + b"\xfe\xff\xff\xff" + head[24:]
+    return bytes(flash)
+
+
+SHIFTED = {"(": "9", ")": "0", ">": "dot", "&": "7", "_": "minus"}
 KEYS = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\n": "ret", "=": "equal"}
 
 
@@ -41,13 +70,13 @@ class VM:
         self.name, self.log = name, work / f"{name}.log"
         self.log.unlink(missing_ok=True)
         (work / "qmp").unlink(missing_ok=True)
-        fw = "/usr/share/qemu/edk2-x86_64-code.fd"
         cmd = ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", "4", "-m", "4096",
                "-display", "none", "-vga", "std", "-nic", "none", "-no-reboot",
-               "-drive", f"if=pflash,format=raw,readonly=on,file={fw}",
+               "-drive", f"if=pflash,format=raw,readonly=on,file=/usr/share/qemu/{CODE}",
                "-drive", "if=pflash,format=raw,file=/tmp/work/vars.fd",
                "-drive", "if=virtio,format=raw,file=/tmp/work/disk.img",
-               "-serial", f"file:/tmp/work/{name}.log", "-qmp", "unix:/tmp/work/qmp,server=on,wait=off"]
+               "-serial", f"file:/tmp/work/{name}.log",
+               "-debugcon", f"file:/tmp/work/{name}-firmware.log", "-global", "isa-debugcon.iobase=0x402", "-qmp", "unix:/tmp/work/qmp,server=on,wait=off"]
         if cd:
             cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/config.img",
                     "-drive", "if=none,id=stick,format=raw,readonly=on,file=/tmp/native.iso",
@@ -86,8 +115,9 @@ class VM:
 
     def type(self, text):
         for c in text:
-            keys = [KEYS.get(c, c.lower())]
-            if c.isupper():
+            plain = SHIFTED.get(c, c.lower())
+            keys = [KEYS.get(plain, plain)]
+            if c.isupper() or c in SHIFTED:
                 keys.insert(0, "shift")
             self.qmp("send-key", keys=[{"type": "qcode", "data": k} for k in keys])
             time.sleep(0.05)
@@ -113,8 +143,7 @@ class VM:
 
 
 def main():
-    shutil.copy(tools / "usr/share/qemu/edk2-i386-vars.fd", work / "vars.fd")
-    (work / "vars.fd").chmod(0o644)
+    (work / "vars.fd").write_bytes(empty_vars((4 << 20) - (tools / f"usr/share/qemu/{CODE}").stat().st_size))
     for name, size in (("disk.img", 20 << 30), ("config.img", 16 << 20)):
         (work / name).unlink(missing_ok=True)
         with open(work / name, "wb") as f:
@@ -122,7 +151,11 @@ def main():
     (work / "go").write_text(GO)
     shutil.copy(config, work / "install.toml")
     subprocess.run(tool("mformat", "-i", "/tmp/work/config.img", "-v", "VMCONFIG", "::"), check=True)
-    subprocess.run(tool("mcopy", "-i", "/tmp/work/config.img", "/tmp/work/go", "/tmp/work/install.toml", "::/"), check=True)
+    files = ["go", "install.toml"]
+    if len(sys.argv) > 5:
+        shutil.copy(sys.argv[5], work / "installer")
+        files.append("installer")
+    subprocess.run(tool("mcopy", "-i", "/tmp/work/config.img", *(f"/tmp/work/{f}" for f in files), "::/"), check=True)
 
     vm = VM("live", True)
     time.sleep(45)
@@ -144,6 +177,17 @@ def main():
     vm = VM("disk", False)
     time.sleep(45)
     vm.shot("booted")
+    password = config.with_name("password")
+    if password.exists():
+        vm.type("root\n")
+        time.sleep(3)
+        vm.type(password.read_text().strip() + "\n")
+        time.sleep(4)
+        vm.type("clear; " + CHECK + "\n")
+        print("logged in and checked:", vm.wait("VMCHECK end", 60))
+        vm.type("clear; native list; svctrl list\n")
+        time.sleep(4)
+        vm.shot("logged-in")
     vm.stop()
     print(f"booted from the disk: look at {work}/disk-booted.png")
 

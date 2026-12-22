@@ -84,6 +84,8 @@ ukigen build --output="$iso/EFI/BOOT/BOOTX64.EFI" --linux="$root/usr/lib/modules
   --os-release=@"$root/usr/lib/os-release" --cmdline="rw quiet loglevel=4 console=ttyS0 console=tty0"
 esp=$work/$edition/esp.img
 size=$(( $(stat -c %s "$iso/EFI/BOOT/BOOTX64.EFI") / 1048576 + 8 ))
+# FAT32 needs 65525 clusters: firmware doesn't take a smaller one for FAT32
+(( size >= 68 )) || size=68
 truncate -s "${size}M" "$esp"
 intools mkfs.fat -F 32 -n NATIVEBOOT "$esp" > /dev/null
 intools mmd -i "$esp" ::/EFI ::/EFI/BOOT
