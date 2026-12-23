@@ -39,8 +39,7 @@ def scene(f):
 
 def own_config():
     """niri's scale, and a pointer that goes away when nothing moves it."""
-    terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; touch config.kdl; "
-             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; "
+    terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; echo 'include \"/etc/niri/config.kdl\"' > config.kdl; "
              f"echo 'cursor {{ hide-after-inactive-ms 300; }}; output \"Virtual-1\" {{ scale {a.scale:g}; }}' >> config.kdl; exit", 8)
     vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": "x", "value": 5}}])
     time.sleep(2)
@@ -87,8 +86,8 @@ def launcher_all():
     vm.shot("launcher-categories")
     vm.press("right", 3)
     vm.shot("launcher-all")
-    for _ in range(3):
-        vm.press("esc", 1)
+    for _ in range(5):
+        vm.press("esc", 1.5)
 
 
 @scene
@@ -173,14 +172,14 @@ def nattop():
 @scene
 def native_tui():
     """native's own screen"""
-    vm.press("ctrl-shift-a", 6)
+    vm.press("ctrl-shift-a", 16)
     vm.shot("native-tui")
 
 
 @scene
 def overview():
     """the overview"""
-    vm.press("alt-y", 3)
+    vm.press("alt-y", 12)
     vm.shot("overview")
     vm.press("alt-y", 3)
 
