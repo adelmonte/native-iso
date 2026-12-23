@@ -196,15 +196,20 @@ def whole_frames(seconds):
     return kept
 
 
+def same_clock(first, ppm):
+    """`ppm` with the bottom right corner of `first`."""
+    row, now = size[0] * 3, bytearray(ppm)
+    for y in range(1, int(28 * a.scale) + 1):
+        end = len(now) - (y - 1) * row
+        now[end - int(200 * a.scale) * 3:end] = first[end - int(200 * a.scale) * 3:end]
+    return bytes(now)
+
+
 @scene
 def loop():
     """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
-    # What changes by itself would jump about in pictures that took minutes: the clock is kept
-    # on its minute, and nattop is stopped once it has drawn some work.
-    terminal("sudo setsid -f nohup sh -c 'now=$(date +%H:%M:05); for i in $(seq 240); do date -s $now; sleep 5; done' </dev/null &>/dev/null; exit", 3)
-    if a.installed:
-        vm.type("native\n")
-    time.sleep(5)
+    # What changes by itself would jump about in pictures that took minutes: nattop is stopped
+    # once it has drawn some work, and the panel's clock is the first picture's in all of them.
     vm.press("ctrl-shift-d", 14)
     terminal("exec natvim /etc/niri/config.kdl", 10)
     terminal("for i in 1 2 3 4; setsid -f timeout 90 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' < /dev/null &> /dev/null; end; exit", 4)
@@ -217,6 +222,7 @@ def loop():
         first = len(frames)
         frames += whole_frames(100) if scrolls else [vm.grab()]
         print("loop", key, "scroll" if scrolls else "focus", first, len(frames) - 1)
+    frames = [same_clock(frames[0], f) for f in frames]
     print("loop ends as it began:", frames[0] == frames[-1])
     for n, ppm in enumerate(frames):
         vm.save(ppm, f"loop-{n:03}")
