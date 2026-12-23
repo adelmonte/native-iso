@@ -1,0 +1,21 @@
+#!/bin/bash
+# Take newer build files into an instance made by setup.sh, when no build runs:
+#   refresh DIR SEED_TREE NAME...
+# Each NAME comes from extra/ or extra-desktop/ where it is there, else from SEED_TREE.
+set -euo pipefail
+(( $# > 2 )) || { sed -n '2,4p' "$0"; exit 1; }
+here=$(cd "$(dirname "$0")" && pwd)
+dir=$1 seed_tree=$2
+source "$here/add"
+for n in "${@:3}"; do
+  for from in "$here/extra/$n" "$here/extra-desktop/$n" "$seed_tree/$n"; do
+    [[ -d $from ]] && break
+  done
+  [[ -d $from ]] || { echo "no build file for $n"; exit 1; }
+  # named, so taken whatever `add` remembers of it
+  rm -f "$dir/data/added/$n"
+  add "$from"
+done
+"$here/widen" "$dir/data/tree"
+chown -R root:root "$dir/data/tree"
+echo "added; now: BUILDBOT_CONFIG=$dir/buildbot.toml buildbot build"

@@ -69,7 +69,7 @@ KEYS = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\
 
 
 class VM:
-    def __init__(self, name, cd, disk=True, vga="VGA", smp=4, memory=4096, net=False, extra=None):
+    def __init__(self, name, cd, disk=True, vga="VGA", smp=4, memory=4096, net=False, extra=None, config=True):
         self.name, self.log = name, work / f"{name}.log"
         self.log.unlink(missing_ok=True)
         (work / "qmp").unlink(missing_ok=True)
@@ -80,10 +80,10 @@ class VM:
                "-serial", f"file:/tmp/work/{name}.log",
                "-debugcon", f"file:/tmp/work/{name}-firmware.log", "-global", "isa-debugcon.iobase=0x402", "-qmp", "unix:/tmp/work/qmp,server=on,wait=off"]
         if disk:
-            cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/disk.img"]
+            cmd += ["-drive", "if=virtio,format=raw,cache=unsafe,file=/tmp/work/disk.img"]
         if extra:
             cmd += ["-drive", f"if=virtio,format=raw,file=/tmp/work/{extra}"]
-        if disk and cd:
+        if disk and cd and config:
             cmd += ["-drive", "if=virtio,format=raw,file=/tmp/work/config.img"]
         if cd:
             cmd += ["-drive", "if=none,id=stick,format=raw,readonly=on,file=/tmp/native.iso",
@@ -106,11 +106,17 @@ class VM:
             if "error" in r:
                 sys.exit(f"{cmd}: {r['error']}")
 
-    def shot(self, what):
-        """A picture of the VM's screen. This qemu only writes PPM: made a PNG here."""
+    def grab(self):
+        """What is on the VM's screen, as this qemu writes it: PPM."""
         ppm = work / "shot.ppm"
         self.qmp("screendump", filename="/tmp/work/shot.ppm")
-        magic, size, _, data = ppm.read_bytes().split(b"\n", 3)
+        data = ppm.read_bytes()
+        ppm.unlink()
+        return data
+
+    def save(self, ppm, what):
+        """That as a PNG, WORK/<name>-<what>.png."""
+        magic, size, _, data = ppm.split(b"\n", 3)
         assert magic == b"P6"
         w, h = map(int, size.split())
         rows = b"".join(b"\0" + data[y * w * 3:(y + 1) * w * 3] for y in range(h))
@@ -118,7 +124,9 @@ class VM:
         (work / f"{self.name}-{what}.png").write_bytes(
             b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
-        ppm.unlink()
+
+    def shot(self, what):
+        self.save(self.grab(), what)
 
     def type(self, text):
         for c in text:

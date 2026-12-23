@@ -73,6 +73,9 @@ sed "s/@RELEASE@/$release/" "$here/live/root/etc/issue" > "$root/etc/issue"
 if [[ " ${pkgs[*]} " = *" native-desktop "* ]]; then
   "$desktop/live/setup" "$root"
   : > "$root/etc/supervisor/enabled/session-daemon"
+  # the installer starts with this desktop and the edition's own packages picked
+  own=$(sed 's/#.*//' "$here/editions/$edition" | grep -v '^@' | xargs -n1 | grep -vx native-desktop | sed 's/.*/    "&",/' || true)
+  printf '# What the installer starts with; everything can be changed in it.\n[install]\nprofile = "native-desktop"\npackages = [\n%s\n]\n' "$own" > "$root/etc/native-install.toml"
 fi
 
 step "initramfs"

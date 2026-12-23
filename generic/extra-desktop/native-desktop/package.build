@@ -4,14 +4,14 @@
 pkgbase=native-desktop
 pkgname=('native-desktop' 'native-desktop-defaults' 'native-desktop-icons' 'native-desktop-themes'
          'native-backgrounds' 'native-desktop-firefox')
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 arch=('any')
 url='https://github.com/adelmonte/native-desktop'
 license=('GPL-3.0-or-later')
 makedepends=('librsvg')
 source=("native-desktop-$pkgver.tar.gz")
-sha256sums=('5f72114a24a892019338b730cb55cd3fad04d06b9bcf787cb4cbc1ac2a7caee7')
+sha256sums=('559d8e8ef176c496760c943d60ca4afd388acef1817e385bd613aa4bc83e736d')
 
 build() {
     cd "native-desktop-$pkgver"

@@ -2,6 +2,8 @@
 """Pictures of the desktop ISO's live session, in a headless VM.
 
   vm/desktop [--net] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
+  vm/desktop --install [--encrypt] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT]
+  vm/desktop --installed [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
 
 Drawn in software, so slowly: the waits are long. Everything is typed on the
 VM's keyboard with the desktop's own keys (system/etc/niri/config.kdl in
@@ -13,10 +15,20 @@ Without SCENEs all of them are taken, in this order; each one can be taken alone
 script `go` in it is run as root first, to try a changed file without a new ISO.
 What it prints comes to WORK/desk.log. --net gives the VM qemu's own
 network, for which TOOLS' qemu has to be built with libslirp; without it there is none.
+
+--install goes through the installer's menu as somebody would, onto an empty
+WORK/disk.img, for the user `you`; pictures of that are WORK/install-*.png, the
+installer's log WORK/install.log. --installed starts that disk without the ISO,
+logs in, and takes the SCENEs there. Every password is `native`.
 """
 import argparse, importlib.machinery, importlib.util, pathlib, subprocess, sys, time
 
 SCENES = {}
+CHECK = ("exec > /dev/ttyS0 2>&1; echo DESKCHECK; uname -r; findmnt / /boot; swapon; svctrl --system list; "
+         "sudo -u \\#1000 XDG_RUNTIME_DIR=/run/user/1000 svctrl --user list; native check; native list | grep -E \"native-install|native-desktop|firefox\"; "
+         "ip -br addr; efibootmgr; ls /etc/sudoers.d /home; cut -d: -f1 /etc/passwd | tail -4; cat /etc/session-daemon.toml; "
+         "ls -d /usr/share/applications/native-install.desktop /etc/supervisor/getty@tty1.d /usr/bin/native-install*; "
+         "grep -rl native-install /home; echo DESKCHECK end")
 
 
 def scene(f):
@@ -124,6 +136,15 @@ def firefox():
 
 
 @scene
+def firefox_wiki():
+    """Firefox with the page a server in the VM has: --files with a `go` that starts it"""
+    terminal("exec firefox --new-window http://localhost:8000/getting-started/why-native/", 40)
+    vm.press("meta_l-up", 4)
+    vm.shot("firefox-wiki")
+    vm.press("ctrl-q", 4)
+
+
+@scene
 def nattop():
     """the system monitor while something works"""
     terminal("for i in 1 2 3 4; sha256sum /usr/bin/* > /dev/null & end", 0)
@@ -148,13 +169,31 @@ def overview():
 
 @scene
 def loop():
-    """scrolling over the columns that are open"""
-    n = 0
-    for _ in range(4):
-        vm.press("ctrl-alt-left")
-        for _ in range(12):
-            vm.shot(f"loop-{n:03}")
-            n += 1
+    """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
+    terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; touch config.kdl; cp config.kdl before; "
+             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; echo 'animations { slowdown 12.0; }' >> config.kdl; exit", 6)
+    vm.press("ctrl-shift-d", 14)
+    terminal("exec natvim /etc/niri/config.kdl", 10)
+    vm.press("ctrl-shift-z", 10)
+    vm.press("ctrl-shift-a", 14)
+    frames = []
+    for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True)):
+        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 5)
+        frames += [vm.grab() for _ in range(40)] if scrolls else []
+    for n, ppm in enumerate(frames):
+        vm.save(ppm, f"loop-{n:03}")
+    close(4)
+    terminal("cd ~/.config/niri; mv before config.kdl; test -s config.kdl; or rm config.kdl; exit", 4)
+
+
+@scene
+def panel():
+    """the panel at twice the size, to cut out"""
+    vm.press("ctrl-shift-d", 8)
+    terminal("niri msg output Virtual-1 scale 2; exit", 8)
+    vm.shot("panel")
+    terminal("niri msg output Virtual-1 scale 1; exit", 5)
+    close()
 
 
 @scene
@@ -191,6 +230,16 @@ def notifications():
 
 
 @scene
+def check():
+    """what runs and what is installed, on the serial line: WORK/desk.log"""
+    terminal("sudo sh -c '" + CHECK + "'", 3)
+    if a.installed:
+        vm.type("native\n")
+    vm.wait("DESKCHECK end", 120)
+    close()
+
+
+@scene
 def screen_off():
     """Super+L, which in the live session turns the screen off (qemu then says there is no display)"""
     vm.press("meta_l-l", 5)
@@ -200,8 +249,11 @@ def screen_off():
 
 @scene
 def lock():
-    """the lock screen, which the live session has no key for: idle, a wrong password, the right one"""
-    terminal("echo live:native | sudo chpasswd; screenlock & disown", 12)
+    """the lock screen (the live session has no key for it): idle, a wrong password, the right one"""
+    if a.installed:
+        vm.press("meta_l-l", 12)
+    else:
+        terminal("echo live:native | sudo chpasswd; screenlock & disown", 12)
     vm.shot("lock")
     vm.press("shift", 3)
     vm.shot("lock-form")
@@ -217,6 +269,9 @@ __doc__ = __doc__.replace("@SCENES@", "".join(f"  {name:<14} {f.__doc__}\n" for 
 p = argparse.ArgumentParser(usage=__doc__.strip(), add_help=False)
 p.add_argument("--net", action="store_true")
 p.add_argument("--files", type=pathlib.Path)
+p.add_argument("--install", action="store_true")
+p.add_argument("--encrypt", action="store_true")
+p.add_argument("--installed", action="store_true")
 p.add_argument("args", nargs="+")
 a = p.parse_args()
 paths, rest = a.args[:3], a.args[3:]
@@ -234,9 +289,86 @@ loader.exec_module(t)
 
 if a.net and "user" not in subprocess.run(t.tool("qemu-system-x86_64", "-netdev", "help"), capture_output=True, text=True).stdout.split():
     sys.exit("--net: the qemu in TOOLS has no user network, it was built without libslirp")
+def boot(name, cd, disk):
+    extra = "files.img" if a.files else None
+    return t.VM(name, cd, disk=disk, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=64", smp=8,
+                memory=8192, net=a.net, extra=extra, config=False)
+
+
+def through_the_menu():
+    """The installer from the desktop, up to its reboot."""
+    # everything it writes in its log, on the serial line
+    terminal("setsid -f sh -c 'sleep 5; exec native-install-window'; "
+             "sudo tail -n +1 -F /var/log/native-install.log 2>/dev/null | sudo tee /dev/ttyS0 > /dev/null", 12)
+    vm.shot("menu")
+    down = lambda n: [vm.press("down", 0.2) for _ in range(n)]
+    vm.press("ret", 1)
+    vm.type("/dev/vda")
+    time.sleep(1)
+    vm.shot("disk")
+    vm.press("ret", 1)
+    vm.press("ret", 1)
+    secret = lambda: [(vm.type("native\n"), time.sleep(1)) for _ in range(2)]
+    down(2)
+    if a.encrypt:
+        vm.press("ret", 1)
+        vm.press("down", 0.5)
+        vm.press("ret", 1)
+        secret()
+    down(6)
+    vm.press("ret", 1)
+    vm.type("you\n")
+    time.sleep(1)
+    secret()
+    down(1)
+    vm.press("ret", 1)
+    vm.press("ret", 1)
+    secret()
+    for _ in range(9 + 3):
+        vm.press("up", 0.2)
+    vm.shot("filled-in")
+    vm.press("ret", 2)
+    vm.shot("confirm")
+    vm.type("vda\n")
+    time.sleep(20)
+    vm.shot("installing")
+    done = vm.wait("] save:", 1500)
+    time.sleep(10)
+    vm.shot("installed")
+    if not done:
+        vm.stop()
+        sys.exit("the installer didn't get to its end: see the pictures and WORK/install.log")
+    # Reboot is where this VM ends; notes, if there are any, come before it
+    for _ in range(2):
+        vm.press("ret")
+        try:
+            vm.p.wait(40)
+            break
+        except subprocess.TimeoutExpired:
+            vm.shot("after-reboot")
+    else:
+        print("no reboot after the install: see install-after-reboot.png")
+    vm.stop()
+
+
+def log_in():
+    """From the firmware to the desktop of the installed system."""
+    if a.encrypt:
+        time.sleep(25)
+        vm.shot("passphrase")
+        vm.type("native\n")
+    time.sleep(30)
+    vm.shot("login")
+    vm.type("you\n")
+    time.sleep(3)
+    vm.type("native\n")
+    time.sleep(35)
+
+
 code = t.tools / f"usr/share/qemu/{t.CODE}"
-(t.work / "vars.fd").write_bytes(t.empty_vars((4 << 20) - code.stat().st_size))
-for old in t.work.glob("desk-*.png"):
+if not a.installed:
+    (t.work / "vars.fd").write_bytes(t.empty_vars((4 << 20) - code.stat().st_size))
+for old in t.work.glob("install-*.png" if a.install else "desk-*.png"):
     old.unlink()
 if a.files:
     with open(t.work / "files.img", "wb") as f:
@@ -245,12 +377,24 @@ if a.files:
     copy = t.tool("sh", "-c", "mcopy -s -i /tmp/work/files.img /tmp/files/* ::/")
     copy[copy.index("sh"):copy.index("sh")] = ["--ro-bind", str(a.files.resolve()), "/tmp/files"]
     subprocess.run(copy, check=True)
-vm = t.VM("desk", True, disk=False, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=64", smp=8,
-          memory=8192, net=a.net, extra="files.img" if a.files else None)
-
-time.sleep(75)
+if a.install:
+    (t.work / "disk.img").unlink(missing_ok=True)
+    with open(t.work / "disk.img", "wb") as f:
+        f.truncate(40 << 30)
+vm = boot("install" if a.install else "desk", not a.installed, a.install or a.installed)
+if a.installed:
+    log_in()
+else:
+    time.sleep(75)
 if a.files:
-    terminal("sudo mkdir -p /mnt2; sudo mount /dev/vda /mnt2; sudo sh /mnt2/go 2>&1 | sudo tee /dev/ttyS0; exit", 8)
+    terminal("sudo mkdir -p /mnt2; sudo mount -L VMFILES /mnt2; sudo sh /mnt2/go 2>&1 | sudo tee /dev/ttyS0; exit", 3 if a.installed else 8)
+    if a.installed:
+        vm.type("native\n")
+        time.sleep(8)
+if a.install:
+    through_the_menu()
+    print("installed onto", t.work / "disk.img")
+    sys.exit()
 for name in rest or SCENES:
     SCENES[name]()
 vm.stop()
