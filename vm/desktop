@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Pictures of the desktop ISO's live session, in a headless VM.
 
-  vm/desktop [--net] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
-  vm/desktop --install [--encrypt] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT]
-  vm/desktop --installed [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
+  vm/desktop [--net] [--scale N] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
+  vm/desktop --install [--encrypt] [--scale N] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT]
+  vm/desktop --installed [--encrypt] [--scale N] [--files DIR] ISO TOOLS WORK [WIDTH HEIGHT] [SCENE...]
 
 Drawn in software, so slowly: the waits are long. Everything is typed on the
 VM's keyboard with the desktop's own keys (system/etc/niri/config.kdl in
@@ -15,6 +15,7 @@ Without SCENEs all of them are taken, in this order; each one can be taken alone
 script `go` in it is run as root first, to try a changed file without a new ISO.
 What it prints comes to WORK/desk.log. --net gives the VM qemu's own
 network, for which TOOLS' qemu has to be built with libslirp; without it there is none.
+--scale sets niri's scale: 2880 1620 with --scale 1.5 shows what 1920 1080 does, sharper.
 
 --install goes through the installer's menu as somebody would, onto an empty
 WORK/disk.img, for the user `you`; pictures of that are WORK/install-*.png, the
@@ -24,7 +25,7 @@ logs in, and takes the SCENEs there. Every password is `native`.
 import argparse, importlib.machinery, importlib.util, pathlib, subprocess, sys, time
 
 SCENES = {}
-CHECK = ("exec > /dev/ttyS0 2>&1; echo DESKCHECK; uname -r; findmnt / /boot; swapon; svctrl --system list; "
+CHECK = ("exec > /dev/ttyS0 2>&1; echo DESKCHECK; uname -r; findmnt /; findmnt /boot; lsblk -f; swapon; svctrl --system list; "
          "sudo -u \\#1000 XDG_RUNTIME_DIR=/run/user/1000 svctrl --user list; native check; native list | grep -E \"native-install|native-desktop|firefox\"; "
          "ip -br addr; efibootmgr; ls /etc/sudoers.d /home; cut -d: -f1 /etc/passwd | tail -4; cat /etc/session-daemon.toml; "
          "ls -d /usr/share/applications/native-install.desktop /etc/supervisor/getty@tty1.d /usr/bin/native-install*; "
@@ -34,6 +35,19 @@ CHECK = ("exec > /dev/ttyS0 2>&1; echo DESKCHECK; uname -r; findmnt / /boot; swa
 def scene(f):
     SCENES[f.__name__.replace("_", "-")] = f
     return f
+
+
+def pointer_away():
+    """Into the bottom right corner, where one pixel of it is left."""
+    for _ in range(40):
+        vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": axis, "value": 120}} for axis in "xy"])
+        time.sleep(0.02)
+    time.sleep(1)
+
+
+def scale(n):
+    terminal(f"niri msg output Virtual-1 scale {n:g}; exit", 8)
+    pointer_away()
 
 
 def terminal(command="", wait=6):
@@ -131,24 +145,28 @@ def firefox():
     vm.type("about:support\n")
     time.sleep(12)
     vm.shot("firefox-support")
-    vm.press("ctrl-q", 4)
+    vm.press("ctrl-q", 3)
+    # it asks, from the second start on
+    vm.press("ret", 4)
     close()
 
 
 @scene
 def firefox_wiki():
     """Firefox with the page a server in the VM has: --files with a `go` that starts it"""
-    terminal("exec firefox --new-window http://localhost:8000/getting-started/why-native/", 40)
-    vm.press("meta_l-up", 4)
+    terminal("exec firefox --profile (mktemp -d) http://localhost:8000/getting-started/why-native/", 40)
     vm.shot("firefox-wiki")
-    vm.press("ctrl-q", 4)
+    vm.press("ctrl-q", 3)
+    # it asks, from the second start on
+    vm.press("ret", 4)
 
 
 @scene
 def nattop():
     """the system monitor while something works"""
-    terminal("for i in 1 2 3 4; sha256sum /usr/bin/* > /dev/null & end", 0)
-    vm.press("ctrl-shift-z", 8)
+    # changing work for as long as the graphs need to fill a little
+    terminal("for i in 1 2 3 4; timeout 60 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' > /dev/null & end", 0)
+    vm.press("ctrl-shift-z", 45)
     vm.shot("nattop")
 
 
@@ -167,19 +185,31 @@ def overview():
     vm.press("alt-y", 3)
 
 
+def whole_frames(seconds):
+    """Each different picture once, and only what was the same twice in a row: between
+    those the VM was still drawing, and half of it is the picture before."""
+    kept, last, end = [], None, time.time() + seconds
+    while time.time() < end:
+        now = vm.grab()
+        if now == last and not (kept and kept[-1] == now):
+            kept.append(now)
+        last = now
+    return kept
+
+
 @scene
 def loop():
     """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
     terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; touch config.kdl; cp config.kdl before; "
-             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; echo 'animations { slowdown 12.0; }' >> config.kdl; exit", 6)
+             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; echo 'animations { slowdown 60.0; }' >> config.kdl; exit", 6)
     vm.press("ctrl-shift-d", 14)
     terminal("exec natvim /etc/niri/config.kdl", 10)
     vm.press("ctrl-shift-z", 10)
     vm.press("ctrl-shift-a", 14)
     frames = []
     for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True)):
-        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 5)
-        frames += [vm.grab() for _ in range(40)] if scrolls else []
+        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 45)
+        frames += whole_frames(45) if scrolls else []
     for n, ppm in enumerate(frames):
         vm.save(ppm, f"loop-{n:03}")
     close(4)
@@ -190,9 +220,9 @@ def loop():
 def panel():
     """the panel at twice the size, to cut out"""
     vm.press("ctrl-shift-d", 8)
-    terminal("niri msg output Virtual-1 scale 2; exit", 8)
+    scale(2 * a.scale)
     vm.shot("panel")
-    terminal("niri msg output Virtual-1 scale 1; exit", 5)
+    scale(a.scale)
     close()
 
 
@@ -272,6 +302,7 @@ p.add_argument("--files", type=pathlib.Path)
 p.add_argument("--install", action="store_true")
 p.add_argument("--encrypt", action="store_true")
 p.add_argument("--installed", action="store_true")
+p.add_argument("--scale", type=float, default=1)
 p.add_argument("args", nargs="+")
 a = p.parse_args()
 paths, rest = a.args[:3], a.args[3:]
@@ -291,7 +322,7 @@ if a.net and "user" not in subprocess.run(t.tool("qemu-system-x86_64", "-netdev"
     sys.exit("--net: the qemu in TOOLS has no user network, it was built without libslirp")
 def boot(name, cd, disk):
     extra = "files.img" if a.files else None
-    return t.VM(name, cd, disk=disk, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=64", smp=8,
+    return t.VM(name, cd, disk=disk, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=128", smp=8,
                 memory=8192, net=a.net, extra=extra, config=False)
 
 
@@ -391,11 +422,13 @@ if a.files:
     if a.installed:
         vm.type("native\n")
         time.sleep(8)
+scale(a.scale)
 if a.install:
     through_the_menu()
     print("installed onto", t.work / "disk.img")
     sys.exit()
 for name in rest or SCENES:
+    pointer_away()
     SCENES[name]()
 vm.stop()
 print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png") if "loop" not in p.name))
