@@ -94,9 +94,39 @@ def files():
 
 
 @scene
+def config():
+    """files beside the editor with niri's settings in it"""
+    vm.press("ctrl-shift-d", 8)
+    terminal("natvim /etc/niri/config.kdl", 8)
+    vm.shot("files-config")
+
+
+@scene
+def settings():
+    """the icon, cursor and GTK theme as programs read them, and the packages behind them"""
+    terminal("for k in icon-theme cursor-theme gtk-theme color-scheme font-name; gsettings get org.gnome.desktop.interface $k; end; "
+             "native list | rg 'icons|firefox|hunspell|themes'", 6)
+    vm.shot("settings")
+    close()
+
+
+@scene
+def firefox():
+    """Firefox on its first start, then its own page about itself"""
+    terminal("firefox & disown", 40)
+    vm.shot("firefox")
+    vm.press("ctrl-l", 2)
+    vm.type("about:support\n")
+    time.sleep(12)
+    vm.shot("firefox-support")
+    vm.press("ctrl-q", 4)
+    close()
+
+
+@scene
 def nattop():
     """the system monitor while something works"""
-    terminal("for i in 1 2 3; do sha256sum /usr/bin/* >/dev/null; done", 0)
+    terminal("for i in 1 2 3 4; sha256sum /usr/bin/* > /dev/null & end", 0)
     vm.press("ctrl-shift-z", 8)
     vm.shot("nattop")
 
