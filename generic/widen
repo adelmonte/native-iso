@@ -25,4 +25,11 @@ sed -i '/^ *--enable-cuda-llvm \\$/d' "$1/ffmpeg/package.build"
 ! grep -q cuda-llvm "$1/ffmpeg/package.build"
 # a commit of an open merge request, for GNOME Flashback: a fresh clone hasn't got it
 sed -i '/^  git cherry-pick -n 2b2eb1bb/d' "$1/adwaita-icon-theme-legacy/package.build"
-rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy}/.SRCINFO
+# 0.1.9 makes tmpfiles.d's folders before their owners exist; the release after it doesn't
+i=$1/init-sv/package.build
+if grep -q '^pkgver=0\.1\.9$' "$i" && ! grep -q 'after = ' "$i"; then
+  sed -i -e '/^prepare() {/,/^}/ s/^    cd .*/&\n    echo '"'after = [\"sysusers\"]'"' >> examples\/system\/tmpfiles.toml/' \
+    -e 's/^pkgrel=3$/pkgrel=3.1/' "$i"
+  grep -q 'after = ' "$i"
+fi
+rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy,init-sv}/.SRCINFO

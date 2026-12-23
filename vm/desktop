@@ -199,18 +199,28 @@ def whole_frames(seconds):
 @scene
 def loop():
     """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
+    # What changes by itself would jump about in pictures that took minutes: the clock is kept
+    # on its minute, and nattop is stopped once it has drawn some work.
+    terminal("sudo setsid -f nohup sh -c 'now=$(date +%H:%M:05); for i in $(seq 240); do date -s $now; sleep 5; done' </dev/null &>/dev/null; exit", 3)
+    if a.installed:
+        vm.type("native\n")
+    time.sleep(5)
     vm.press("ctrl-shift-d", 14)
     terminal("exec natvim /etc/niri/config.kdl", 10)
-    vm.press("ctrl-shift-z", 10)
+    terminal("for i in 1 2 3 4; setsid -f timeout 90 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' < /dev/null &> /dev/null; end; exit", 4)
+    vm.press("ctrl-shift-z", 45)
     vm.press("ctrl-shift-a", 14)
-    terminal("cd ~/.config/niri; cp config.kdl before; echo 'animations { slowdown 150.0; }' >> config.kdl; exit", 110)
+    terminal("pkill -STOP -x nattop; cd ~/.config/niri; cp config.kdl before; echo 'animations { slowdown 150.0; }' >> config.kdl; exit", 110)
     frames = []
-    for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True)):
-        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 5)
-        frames += whole_frames(100) if scrolls else []
+    for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True), ("left", False)):
+        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 8)
+        first = len(frames)
+        frames += whole_frames(100) if scrolls else [vm.grab()]
+        print("loop", key, "scroll" if scrolls else "focus", first, len(frames) - 1)
+    print("loop ends as it began:", frames[0] == frames[-1])
     for n, ppm in enumerate(frames):
         vm.save(ppm, f"loop-{n:03}")
-    terminal("cd ~/.config/niri; mv before config.kdl; exit", 10)
+    terminal("pkill -CONT -x nattop; cd ~/.config/niri; mv before config.kdl; exit", 10)
     close(4)
 
 
@@ -264,6 +274,18 @@ def check():
     if a.installed:
         vm.type("native\n")
     vm.wait("DESKCHECK end", 120)
+    close()
+
+
+@scene
+def layout():
+    """accounts, and what lies in /run, /var, /tmp and /etc with its owner and mode, on the serial line"""
+    terminal("sudo sh -c 'exec > /dev/ttyS0 2>&1; echo LAYOUT; cat /etc/passwd /etc/group; cut -d: -f1,2 /etc/shadow | cut -c-12; "
+             "find /run /var /tmp /etc -maxdepth 3 -printf \"%M %u %g %p %l\\n\" | sort -k4; "
+             "cat /var/log/boot* /run/log/boot* | tail -60; echo LAYOUT end'", 3)
+    if a.installed:
+        vm.type("native\n")
+    vm.wait("LAYOUT end", 120)
     close()
 
 
