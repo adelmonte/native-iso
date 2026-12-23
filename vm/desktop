@@ -37,17 +37,17 @@ def scene(f):
     return f
 
 
-def pointer_away():
-    """Into the bottom right corner, where one pixel of it is left."""
-    for _ in range(40):
-        vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": axis, "value": 120}} for axis in "xy"])
-        time.sleep(0.02)
-    time.sleep(1)
+def own_config():
+    """niri's scale, and a pointer that goes away when nothing moves it."""
+    terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; touch config.kdl; "
+             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; "
+             f"echo 'cursor {{ hide-after-inactive-ms 300; }}; output \"Virtual-1\" {{ scale {a.scale:g}; }}' >> config.kdl; exit", 8)
+    vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": "x", "value": 5}}])
+    time.sleep(2)
 
 
 def scale(n):
     terminal(f"niri msg output Virtual-1 scale {n:g}; exit", 8)
-    pointer_away()
 
 
 def terminal(command="", wait=6):
@@ -200,20 +200,19 @@ def whole_frames(seconds):
 @scene
 def loop():
     """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
-    terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; touch config.kdl; cp config.kdl before; "
-             "test -s config.kdl; or echo 'include \"/etc/niri/config.kdl\"' > config.kdl; echo 'animations { slowdown 60.0; }' >> config.kdl; exit", 6)
     vm.press("ctrl-shift-d", 14)
     terminal("exec natvim /etc/niri/config.kdl", 10)
     vm.press("ctrl-shift-z", 10)
     vm.press("ctrl-shift-a", 14)
+    terminal("cd ~/.config/niri; cp config.kdl before; echo 'animations { slowdown 150.0; }' >> config.kdl; exit", 110)
     frames = []
     for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True)):
-        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 45)
-        frames += whole_frames(45) if scrolls else []
+        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 5)
+        frames += whole_frames(100) if scrolls else []
     for n, ppm in enumerate(frames):
         vm.save(ppm, f"loop-{n:03}")
+    terminal("cd ~/.config/niri; mv before config.kdl; exit", 10)
     close(4)
-    terminal("cd ~/.config/niri; mv before config.kdl; test -s config.kdl; or rm config.kdl; exit", 4)
 
 
 @scene
@@ -422,13 +421,12 @@ if a.files:
     if a.installed:
         vm.type("native\n")
         time.sleep(8)
-scale(a.scale)
+own_config()
 if a.install:
     through_the_menu()
     print("installed onto", t.work / "disk.img")
     sys.exit()
 for name in rest or SCENES:
-    pointer_away()
     SCENES[name]()
 vm.stop()
 print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png") if "loop" not in p.name))
