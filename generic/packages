@@ -28,7 +28,6 @@ efibootmgr
 efivar
 elfutils
 ell
-esys-utils
 expat
 file
 filesystem
@@ -156,6 +155,7 @@ smartmontools
 sqlite
 sudo
 sysprof
+system-files
 tar
 texinfo
 timesync-daemon
