@@ -40,12 +40,16 @@ optdepends=(
   'xdg-desktop-portal-plain: a toolkit-free XDG desktop portal backend, with screencasting'
 )
 provides=(wayland-compositor)
-source=($pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz)
-sha512sums=('ae30446fbf529155907726cf2cba7402bcfc5be2032370d66f9f980efb257f29353b47d495f1218b81ac32c643f15bbb74834dc35882849a4479021b4b9fa97f')
-b2sums=('65fc4df85ab40c1a7a82900a9812c542a8a00467a0f1742f2dede50c0e323bd8957149e91b181a6c71ad077735f6a4db53451bbad0deb768f7d4840ebe798a20')
+source=($pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz
+        libdisplay-info-0.4.patch)
+sha512sums=('ae30446fbf529155907726cf2cba7402bcfc5be2032370d66f9f980efb257f29353b47d495f1218b81ac32c643f15bbb74834dc35882849a4479021b4b9fa97f'
+            '50ef7c715fc2389407f1c03a3afb88bb30910dba1a3ac46fb70e7b6261d8d3a90714b03dcc961738a46d0aa13892d7d91215a7d4ab2486415c1004ea5fed358c')
+b2sums=('65fc4df85ab40c1a7a82900a9812c542a8a00467a0f1742f2dede50c0e323bd8957149e91b181a6c71ad077735f6a4db53451bbad0deb768f7d4840ebe798a20'
+        '7303225b7164f7eac28fabb4c95847a278210c336c626913f0e2e8f688e0880eb0b57a808604b207a56370370682c0354892ab1b473327f054767863721bd7c2')
 
 prepare() {
   cd $pkgname-$pkgver
+  patch -Np1 -i ../libdisplay-info-0.4.patch
   # It draws in software when the first card has nothing better, as in a VM. niri
   # refuses that everywhere, for trouble it makes beside a second card. Drawn so, a
   # card with a render node all the same (virtio) goes by it: niri asks for that one.

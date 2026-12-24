@@ -1,0 +1,72 @@
+libdisplay-info 0.4: its crate's 0.4.0 takes it. smithay-drm-extras wants the older one
+for a part niri doesn't use, so that part is off.
+
+diff --git a/Cargo.lock b/Cargo.lock
+index b03ba15..c15847a 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1969,9 +1969,9 @@ checksum = "52ff2c0fe9bc6cb6b14a0592c2ff4fa9ceb83eea9db979b0487cd054946a2b8f"
+ 
+ [[package]]
+ name = "libdisplay-info"
+-version = "0.3.0"
++version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "59fd96dbb2381ff31f314f07accbdf8550febdcc5cd8761ecaf7c1763361c359"
++checksum = "8a76d03f60b0fb9f6eb573e320ae6e98344801f05dd03afbd26de3f4595d3ea9"
+ dependencies = [
+  "bitflags 2.11.1",
+  "libc",
+@@ -1982,9 +1982,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "libdisplay-info-derive"
+-version = "0.1.1"
++version = "0.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8dc2c710cf5819e91220a446d9e64acc6814386cc22c509c3f0df83c0b874a98"
++checksum = "9fb3870e6a8f3f1b82ed9d35bade1d88f0baf3d7719bfcac32ddeefb035d1638"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+@@ -1993,9 +1993,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "libdisplay-info-sys"
+-version = "0.3.0"
++version = "0.4.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "26590d55b8819f9c6b0d95d9d12dc9edbfd1f2413e88814a33b631ac049bb51f"
++checksum = "fb91b9cdfe1b82f84c79c2206f20bfed429c6074fe25801a957fae5af30ae63f"
+ dependencies = [
+  "semver",
+  "system-deps",
+@@ -3576,7 +3576,6 @@ version = "0.1.0"
+ source = "git+https://github.com/Smithay/smithay.git?rev=ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef#ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ dependencies = [
+  "drm",
+- "libdisplay-info",
+ ]
+ 
+ [[package]]
+diff --git a/Cargo.toml b/Cargo.toml
+index fa7164e..c9be108 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -33,6 +33,7 @@ default-features = false
+ 
+ [workspace.dependencies.smithay-drm-extras]
+ # version = "0.1.0"
++default-features = false
+ git = "https://github.com/Smithay/smithay.git"
+ rev = "ff5fa7df392cecfba049ffed55cdaa4e98a8e7ef"
+ # path = "../smithay/smithay-drm-extras"
+@@ -76,7 +77,7 @@ glam = "0.32.1"
+ input = { version = "0.10.0", features = ["libinput_1_21"] }
+ keyframe = { version = "1.1.1", default-features = false }
+ libc = "0.2.185"
+-libdisplay-info = "0.3.0"
++libdisplay-info = "0.4.0"
+ log = { version = "0.4.29", features = ["max_level_trace", "release_max_level_debug"] }
+ niri-config = { version = "26.4.0", path = "niri-config" }
+ niri-ipc = { version = "26.4.0", path = "niri-ipc", features = ["clap"] }
