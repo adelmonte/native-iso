@@ -36,6 +36,7 @@ nat() { # ROOT PACKAGES
   install -Dm644 "$work/native.toml" "$1/run/mkiso.toml"
   native --root "$1" --config /run/mkiso.toml install -y "${@:2}"
   rm "$1"/run/mkiso{-key.gpg,.toml}
+  rm -rf --one-file-system "$1"/var/cache/native/{pkg,repos}   # copies of what the ISO has beside it
 }
 
 if [[ ! -x $tools/usr/bin/xorriso || ! -x $tools/usr/bin/mksquashfs ]]; then
@@ -111,7 +112,10 @@ step "root image"
 intools mksquashfs "$root" "$iso/native/root.sfs" -comp zstd -Xcompression-level 15 -noappend -quiet -no-progress
 
 step "package repo"
-cp -L "$repo"/index.toml* "$repo"/*.native.tar.zst "$repo"/*.native.tar.zst.sig "$iso/native/repo/"
+cp -L "$repo"/index.toml* "$iso/native/repo/"
+# the versions the index names: older ones lie beside them
+sed -n 's/^file = "\(.*\)"$/\1/p' "$repo/index.toml" | while read -r f; do cp -L "$repo/$f" "$repo/$f.sig" "$iso/native/repo/"; done
+[[ -n $(ls "$iso/native/repo/" | grep '\.zst$') ]] || { echo "no packages for the ISO's repo"; exit 1; }
 [[ -z ${TREE:-} ]] || cp -r "$TREE" "$iso/native/repo/tree"
 
 step "$name.iso"

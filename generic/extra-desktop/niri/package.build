@@ -2,7 +2,7 @@
 
 pkgname=niri
 pkgver=26.04
-pkgrel=5
+pkgrel=7
 pkgdesc="A scrollable-tiling Wayland compositor"
 arch=(x86_64)
 url="https://github.com/YaLTeR/niri"
