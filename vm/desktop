@@ -16,6 +16,7 @@ script `go` in it is run as root first, to try a changed file without a new ISO.
 What it prints comes to WORK/desk.log. --wait N: go on N seconds after it, not 8, for
 one that starts the session again. --net gives the VM qemu's own
 network, for which TOOLS' qemu has to be built with libslirp; without it there is none.
+--vga is qemu's display device, such as virtio-vga.
 --scale sets the screen's scale: 2880 1620 with --scale 1.5 shows what 1920 1080 does, sharper.
 
 --install goes through the installer's menu as somebody would, onto an empty
@@ -179,10 +180,13 @@ def native_tui():
 
 @scene
 def overview():
-    """the overview"""
+    """the overview, with two windows"""
+    terminal()
+    terminal()
     vm.press("alt-y", 12)
     vm.shot("overview")
     vm.press("alt-y", 3)
+    close(2)
 
 
 def whole_frames(seconds):
@@ -275,6 +279,51 @@ def notifications():
 
 
 @scene
+def windows():
+    """three windows moved, made wide, floating and put on another workspace, then all closed"""
+    for name in "one", "two", "three":
+        terminal(f"clear; echo {name}", 2)
+    vm.shot("windows-three")
+    vm.press("meta_l-shift-left", 4)
+    vm.shot("windows-moved")
+    vm.press("meta_l-up", 4)
+    vm.shot("windows-wide")
+    vm.press("meta_l-up", 4)
+    vm.press("meta_l-v", 4)
+    vm.shot("windows-floating")
+    vm.press("meta_l-v", 4)
+    vm.press("meta_l-ctrl-pgdn", 5)
+    vm.shot("windows-workspace")
+    close()
+    vm.press("meta_l-pgup", 4)
+    close(2)
+    vm.shot("windows-closed")
+
+
+@scene
+def file_chooser():
+    """the portal's file chooser, as programs ask for it"""
+    # by gdbus it can't be: the request ends with the program that made it
+    terminal("GTK_USE_PORTAL=1 firefox about:blank & disown", 40)
+    vm.press("ctrl-o", 12)
+    vm.shot("file-chooser")
+    close()
+    vm.press("ctrl-q", 3)
+    # it asks, from the second start on
+    vm.press("ret", 4)
+    close()
+
+
+@scene
+def log_out():
+    """`logout` in a terminal: the console, or in the live session a new desktop"""
+    terminal("logout", 5)
+    vm.shot("log-out")
+    vm.press("ret", 25)
+    vm.shot("log-out-after")
+
+
+@scene
 def check():
     """what runs and what is installed, on the serial line: WORK/desk.log"""
     terminal("sudo sh -c '" + CHECK + "'", 3)
@@ -327,6 +376,7 @@ p = argparse.ArgumentParser(usage=__doc__.strip(), add_help=False)
 p.add_argument("--net", action="store_true")
 p.add_argument("--files", type=pathlib.Path)
 p.add_argument("--wait", type=int, default=8)
+p.add_argument("--vga", default="VGA")
 p.add_argument("--install", action="store_true")
 p.add_argument("--encrypt", action="store_true")
 p.add_argument("--installed", action="store_true")
@@ -350,7 +400,7 @@ if a.net and "user" not in subprocess.run(t.tool("qemu-system-x86_64", "-netdev"
     sys.exit("--net: the qemu in TOOLS has no user network, it was built without libslirp")
 def boot(name, cd, disk):
     extra = "files.img" if a.files else None
-    return t.VM(name, cd, disk=disk, vga=f"VGA,edid=on,xres={size[0]},yres={size[1]},vgamem_mb=128", smp=8,
+    return t.VM(name, cd, disk=disk, vga=f"{a.vga},edid=on,xres={size[0]},yres={size[1]}" + (",vgamem_mb=128" if a.vga == "VGA" else ""), smp=8,
                 memory=8192, net=a.net, extra=extra, config=False)
 
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # widen TREE: the seed tree's mesa and llvm are for one machine's graphics; an ISO
-# needs every card's drivers, and niri has to run in a VM without any.
+# needs every card's drivers.
 set -euo pipefail
 m=$1/mesa/package.build l=$1/llvm/package.build
 if ! grep -q radeonsi "$m"; then
@@ -24,11 +24,6 @@ fi
 [ "$(grep -cE 'vulkan-drivers=intel,amd,swrast|^  vulkan-swrast$|^package_vulkan-swrast|_pick vkswrast|mv vkswrast' "$m")" = 6 ]
 [ "$(grep -cE 'radeonsi|vulkan-drivers=intel,amd|^  vulkan-radeon$|^package_vulkan-radeon|_pick vkradeon' "$m")" -ge 6 ]
 grep -q AMDGPU "$l"
-# niri draws in software when the first card has nothing better. It refuses that
-# everywhere, for trouble it makes beside a second card.
-n=$1/niri/package.build
-grep -q 'node == self.primary_node' "$n" || sed -i '/^prepare() {/,/^}/ s/^  cd .*/&\n  sed -i "s\/!egl_device.is_software(),\/!egl_device.is_software() || node == self.primary_node,\/" src\/backend\/tty.rs\n  grep -q "is_software() || node" src\/backend\/tty.rs/' "$n"
-grep -q 'node == self.primary_node' "$n"
 # scaling on NVIDIA cards needs clang to make their code, and llvm here can't
 sed -i '/^ *--enable-cuda-llvm \\$/d' "$1/ffmpeg/package.build"
 ! grep -q cuda-llvm "$1/ffmpeg/package.build"
@@ -40,4 +35,4 @@ for b in $(grep -lE "^ *(make)?depends=.*'blood'" "$1"/*/package.build); do
 done
 # a commit of an open merge request, for GNOME Flashback: a fresh clone hasn't got it
 sed -i '/^  git cherry-pick -n 2b2eb1bb/d' "$1/adwaita-icon-theme-legacy/package.build"
-rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy}/.SRCINFO
+rm -f "$1"/{mesa,llvm,ffmpeg,adwaita-icon-theme-legacy}/.SRCINFO

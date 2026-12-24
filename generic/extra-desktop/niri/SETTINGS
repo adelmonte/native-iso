@@ -1,0 +1,4 @@
+policy = "manual"
+tests = false
+local_changes = []
+stock_flags = false
