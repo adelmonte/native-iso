@@ -4,14 +4,14 @@
 pkgbase=native-desktop
 pkgname=('native-desktop' 'native-desktop-defaults' 'native-desktop-icons' 'native-desktop-themes'
          'native-backgrounds' 'native-desktop-firefox')
-pkgver=0.1.6
+pkgver=0.1.7
 pkgrel=1
 arch=('any')
 url='https://github.com/adelmonte/native-desktop'
 license=('GPL-3.0-or-later')
 makedepends=('librsvg')
 source=("native-desktop-$pkgver.tar.gz")
-sha256sums=('5fa8db5e786b6f5e51ee9b8241f2948fdf659457eda5f58431dc77e0d8cfeb73')
+sha256sums=('a2f890cdc6b991deaff264232621aaa18456f0fd93897c0fbb9c41f1d354855d')
 
 build() {
     cd "native-desktop-$pkgver"
@@ -23,12 +23,13 @@ build() {
 }
 
 package_native-desktop() {
-    pkgdesc="native's desktop: niri, panel, launcher and the programs around them"
+    pkgdesc="native's desktop: compositor, panel, launcher and the programs around them"
     # To be added here once it has a release and a package:
     # secret-service-plain (stored passwords).
     depends=('native-desktop-defaults' 'native-backgrounds'
-             # the session
-             'niri' 'mesa' 'session-daemon' 'bus-daemon' 'panel' 'launcher' 'notification-daemon'
+             # the session. shaderc compiles the animations in the config; niri takes over
+             # where there is no graphics card with Vulkan 1.3
+             'compositor' 'shaderc' 'niri' 'mesa' 'session-daemon' 'bus-daemon' 'panel' 'launcher' 'notification-daemon'
              'idle-daemon' 'screenlock' 'wallpaper-daemon' 'wl-clip-persist' 'wl-clipboard'
              'xdg-desktop-portal' 'xdg-desktop-portal-plain' 'xdg-desktop-portal-tui' 'xdg-utils'
              # sound and Bluetooth
@@ -36,7 +37,9 @@ package_native-desktop() {
              # programs
              'terminal' 'file-browser-tui' 'natvim' 'native-tui' 'nattop' 'network-tui' 'audio-tui'
              'bluetooth-tui' 'music-tui' 'simplecal' 'emoji-picker-rs')
-    optdepends=('native-desktop-themes: the Nordic and Simp1e themes, used once installed'
+    optdepends=('vulkan-intel: compositor on Intel graphics'
+                'vulkan-radeon: compositor on AMD graphics'
+                'native-desktop-themes: the Nordic and Simp1e themes, used once installed'
                 'document-viewer: PDFs and comic books'
                 'mpv: video, and media links clicked in the terminal'
                 'ffmpeg: video thumbnails and the Convert menu in Files'
@@ -50,7 +53,7 @@ package_native-desktop() {
 }
 
 package_native-desktop-defaults() {
-    pkgdesc="The settings native-desktop starts with: niri, fish, panel, terminal and more"
+    pkgdesc="The settings native-desktop starts with: compositor, fish, panel, terminal and more"
     depends=('fish' 'bash' 'init-sv' 'sudo' 'util-linux' 'glib2' 'gsettings-desktop-schemas'
              'libpulse' 'jq' 'sqlite'
              # what the shell's commands use

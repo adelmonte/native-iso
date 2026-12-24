@@ -3,7 +3,7 @@
 # git archive --prefix=native-install-$pkgver/ v$pkgver | gzip -n
 pkgbase=native-install
 pkgname=('native-install' 'native-chroot' 'native-boot')
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc="Installs native from the ISO: a menu, or a config file"
 arch=('x86_64')
@@ -12,7 +12,7 @@ license=('GPL-3.0-or-later')
 makedepends=('cargo')
 options=('!lto')
 source=("native-install-$pkgver.tar.gz")
-sha256sums=('1c4b18c64684980ba7aed48e76be2bf1dfac1e4cfd8fc00e49d546b2f73744ca')
+sha256sums=('a52f3bb3769977b5cf256a62511c54d841e6580f55d20a81402005589ab04e81')
 
 prepare() {
     cd "native-install-$pkgver"

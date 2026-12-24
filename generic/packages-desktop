@@ -7,8 +7,10 @@ alsa-topology-conf
 alsa-ucm-conf
 audio-tui
 bluetooth-tui
+blood
 bluez
 cairo
+compositor
 dav1d
 dbus
 default-cursors
@@ -74,6 +76,7 @@ notification-daemon
 numactl
 opus
 orc
+panel
 pango
 papirus-icon-theme
 pipewire
@@ -90,6 +93,7 @@ nerd-fonts
 wallpaper-daemon
 wayland
 wireplumber
+wpad
 xcb-proto
 xdg-desktop-portal
 xdg-desktop-portal-plain

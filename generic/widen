@@ -13,6 +13,15 @@ if ! grep -q radeonsi "$m"; then
   { echo; cat "$m.radeon"; } >> "$m"; rm "$m.radeon"
 fi
 sed -i "s/LLVM_TARGETS_TO_BUILD='X86;BPF/LLVM_TARGETS_TO_BUILD='X86;AMDGPU;BPF/" "$l"
+# drawing in software, for a VM: not on the ISO, where niri does that with OpenGL
+if ! grep -q vulkan-swrast "$m"; then
+  sed -i -e 's/vulkan-drivers=intel,amd$/vulkan-drivers=intel,amd,swrast/' \
+    -e 's/^  vulkan-radeon$/&\n  vulkan-swrast/' \
+    -e 's|^    _pick vkdevice \$libdir.*|    _pick vkswrast $libdir/libvulkan_lvp.so\n    _pick vkswrast usr/share/vulkan/icd.d/lvp_icd.json\n\n&|' "$m"
+  sed -n '/^package_vulkan-intel()/,/^}/p' "$m" | sed -e 's/vulkan-intel/vulkan-swrast/' -e 's/driver for Intel GPUs/driver that draws in software/' -e 's/^    libstdc++$/&\n    llvm-libs/' -e 's/vkintel/vkswrast/' > "$m.swrast"
+  { echo; cat "$m.swrast"; } >> "$m"; rm "$m.swrast"
+fi
+[ "$(grep -cE 'vulkan-drivers=intel,amd,swrast|^  vulkan-swrast$|^package_vulkan-swrast|_pick vkswrast|mv vkswrast' "$m")" = 6 ]
 [ "$(grep -cE 'radeonsi|vulkan-drivers=intel,amd|^  vulkan-radeon$|^package_vulkan-radeon|_pick vkradeon' "$m")" -ge 6 ]
 grep -q AMDGPU "$l"
 # niri draws in software when the first card has nothing better. It refuses that
@@ -23,13 +32,12 @@ grep -q 'node == self.primary_node' "$n"
 # scaling on NVIDIA cards needs clang to make their code, and llvm here can't
 sed -i '/^ *--enable-cuda-llvm \\$/d' "$1/ffmpeg/package.build"
 ! grep -q cuda-llvm "$1/ffmpeg/package.build"
+# Blood builds for AVX2 unless it is told otherwise
+for b in $(grep -lE "^ *(make)?depends=.*'blood'" "$1"/*/package.build); do
+  grep -q '^export BLOOD_CPU=generic$' "$b" || sed -i '0,/^options=/s//export BLOOD_CPU=generic\n&/' "$b"
+  grep -q '^export BLOOD_CPU=generic$' "$b"
+  rm -f "${b%/*}/.SRCINFO"
+done
 # a commit of an open merge request, for GNOME Flashback: a fresh clone hasn't got it
 sed -i '/^  git cherry-pick -n 2b2eb1bb/d' "$1/adwaita-icon-theme-legacy/package.build"
-# 0.1.9 makes tmpfiles.d's folders before their owners exist; the release after it doesn't
-i=$1/init-sv/package.build
-if grep -q '^pkgver=0\.1\.9$' "$i" && ! grep -q 'after = ' "$i"; then
-  sed -i -e '/^prepare() {/,/^}/ s/^    cd .*/&\n    echo '"'after = [\"sysusers\"]'"' >> examples\/system\/tmpfiles.toml/' \
-    -e 's/^pkgrel=3$/pkgrel=3.1/' "$i"
-  grep -q 'after = ' "$i"
-fi
-rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy,init-sv}/.SRCINFO
+rm -f "$1"/{mesa,llvm,niri,ffmpeg,adwaita-icon-theme-legacy}/.SRCINFO

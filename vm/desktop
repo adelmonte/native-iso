@@ -13,9 +13,10 @@ Without SCENEs all of them are taken, in this order; each one can be taken alone
 @SCENES@
 --files gives the VM a drive with what is in DIR, on /mnt2 of the live system; a
 script `go` in it is run as root first, to try a changed file without a new ISO.
-What it prints comes to WORK/desk.log. --net gives the VM qemu's own
+What it prints comes to WORK/desk.log. --wait N: go on N seconds after it, not 8, for
+one that starts the session again. --net gives the VM qemu's own
 network, for which TOOLS' qemu has to be built with libslirp; without it there is none.
---scale sets niri's scale: 2880 1620 with --scale 1.5 shows what 1920 1080 does, sharper.
+--scale sets the screen's scale: 2880 1620 with --scale 1.5 shows what 1920 1080 does, sharper.
 
 --install goes through the installer's menu as somebody would, onto an empty
 WORK/disk.img, for the user `you`; pictures of that are WORK/install-*.png, the
@@ -38,7 +39,7 @@ def scene(f):
 
 
 def own_config():
-    """niri's scale, and a pointer that goes away when nothing moves it."""
+    """The scale, and a pointer that goes away when nothing moves it."""
     terminal("mkdir -p ~/.config/niri; cd ~/.config/niri; echo 'include \"/etc/niri/config.kdl\"' > config.kdl; "
              f"echo 'cursor {{ hide-after-inactive-ms 300; }}; output \"Virtual-1\" {{ scale {a.scale:g}; }}' >> config.kdl; exit", 8)
     vm.qmp("input-send-event", events=[{"type": "rel", "data": {"axis": "x", "value": 5}}])
@@ -46,7 +47,7 @@ def own_config():
 
 
 def scale(n):
-    terminal(f"niri msg output Virtual-1 scale {n:g}; exit", 8)
+    terminal(f"/usr/lib/native-desktop/msg output Virtual-1 scale {n:g}; exit", 8)
 
 
 def terminal(command="", wait=6):
@@ -92,20 +93,20 @@ def launcher_all():
 
 @scene
 def one_window():
-    """a terminal alone, with what niri made of the screen"""
-    terminal("niri msg outputs", 3)
+    """a terminal alone, with what the compositor made of the screen"""
+    terminal("/usr/lib/native-desktop/msg outputs", 3)
     vm.shot("one-window")
     close()
 
 
 @scene
 def scaled():
-    """the launcher and a terminal at scale 1.5, niri's choice for a 27-inch 4K screen"""
-    terminal("niri msg output Virtual-1 scale 1.5", 5)
+    """the launcher and a terminal at scale 1.5, the choice for a 27-inch 4K screen"""
+    terminal("/usr/lib/native-desktop/msg output Virtual-1 scale 1.5", 5)
     vm.press("meta_l-spc", 4)
     vm.shot("scaled")
     vm.press("esc", 2)
-    vm.type("niri msg output Virtual-1 scale 1\n")
+    vm.type("/usr/lib/native-desktop/msg output Virtual-1 scale 1\n")
     time.sleep(4)
     close()
 
@@ -120,7 +121,7 @@ def files():
 
 @scene
 def config():
-    """files beside the editor with niri's settings in it"""
+    """files beside the editor with the desktop's settings in it"""
     vm.press("ctrl-shift-d", 8)
     terminal("natvim /etc/niri/config.kdl", 8)
     vm.shot("files-config")
@@ -325,6 +326,7 @@ __doc__ = __doc__.replace("@SCENES@", "".join(f"  {name:<14} {f.__doc__}\n" for 
 p = argparse.ArgumentParser(usage=__doc__.strip(), add_help=False)
 p.add_argument("--net", action="store_true")
 p.add_argument("--files", type=pathlib.Path)
+p.add_argument("--wait", type=int, default=8)
 p.add_argument("--install", action="store_true")
 p.add_argument("--encrypt", action="store_true")
 p.add_argument("--installed", action="store_true")
@@ -444,10 +446,10 @@ if a.installed:
 else:
     time.sleep(75)
 if a.files:
-    terminal("sudo mkdir -p /mnt2; sudo mount -L VMFILES /mnt2; sudo sh /mnt2/go 2>&1 | sudo tee /dev/ttyS0; exit", 3 if a.installed else 8)
+    terminal("sudo mkdir -p /mnt2; sudo mount -L VMFILES /mnt2; sudo sh /mnt2/go 2>&1 | sudo tee /dev/ttyS0; exit", 3 if a.installed else a.wait)
     if a.installed:
         vm.type("native\n")
-        time.sleep(8)
+        time.sleep(a.wait)
 own_config()
 if a.install:
     through_the_menu()

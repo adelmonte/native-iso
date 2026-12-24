@@ -5,7 +5,7 @@
 pkgbase=init-boot
 pkgname=('dinit-init' 'openrc-init' 'runit-init' 's6-init')
 pkgver=1
-pkgrel=1
+pkgrel=2
 arch=('any')
 url='https://github.com/adelmonte/init-sv'
 license=('GPL-3.0-or-later')
