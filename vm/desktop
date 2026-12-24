@@ -7,9 +7,9 @@
 
 Drawn in software, so slowly: the waits are long. Everything is typed on the
 VM's keyboard with the desktop's own keys (system/etc/niri/config.kdl in
-native-desktop). The pictures are WORK/desk-*.png, the loop WORK/desk-loop-*.png.
+native-desktop). The pictures are WORK/desk-*.png.
 
-Without SCENEs all of them are taken, in this order; each one can be taken alone:
+Without SCENEs all of them but the loop are taken, in this order; each one can be taken alone:
 @SCENES@
 --files gives the VM a drive with what is in DIR, on /mnt2 of the live system; a
 script `go` in it is run as root first, to try a changed file without a new ISO.
@@ -17,6 +17,7 @@ What it prints comes to WORK/desk.log. --wait N: go on N seconds after it, not 8
 one that starts the session again. --net gives the VM qemu's own
 network, for which TOOLS' qemu has to be built with libslirp; without it there is none.
 --vga is qemu's display device, such as virtio-vga.
+--clip makes the loop's clip again out of WORK/film, without a VM.
 --scale sets the screen's scale: 2880 1620 with --scale 1.5 shows what 1920 1080 does, sharper.
 
 --install goes through the installer's menu as somebody would, onto an empty
@@ -24,7 +25,7 @@ WORK/disk.img, for the user `you`; pictures of that are WORK/install-*.png, the
 installer's log WORK/install.log. --installed starts that disk without the ISO,
 logs in, and takes the SCENEs there. Every password is `native`.
 """
-import argparse, importlib.machinery, importlib.util, pathlib, subprocess, sys, time
+import argparse, collections, importlib.machinery, importlib.util, pathlib, shutil, subprocess, sys, time
 
 SCENES = {}
 CHECK = ("exec > /dev/ttyS0 2>&1; echo DESKCHECK; uname -r; findmnt /; findmnt /boot; lsblk -f; swapon; cat /sys/module/zswap/parameters/enabled; svctrl --system list; "
@@ -189,50 +190,138 @@ def overview():
     close(2)
 
 
-def whole_frames(seconds):
-    """Each different picture once, and only what was the same twice in a row: between
-    those the VM was still drawing, and half of it is the picture before."""
-    kept, last, end = [], None, time.time() + seconds
-    while time.time() < end:
-        now = vm.grab()
-        if now == last and not (kept and kept[-1] == now):
-            kept.append(now)
-        last = now
-    return kept
+LOOP = {
+    # as root: the next session is the one that is filmed
+    "start": """umount /mnt2; mount -o umask=0 -L VMFILES /mnt2; mkdir /mnt2/film
+chmod 666 /dev/ttyS0 /dev/udmabuf; cp /run/loop/session /usr/bin/native-desktop-session; chmod 755 /usr/bin/native-desktop-session
+pkill -x niri; pkill -x compositor
+""",
+    "session": """#!/bin/sh
+cd /run/loop; compositor --headless steps sh in 2>/dev/ttyS0
+echo "compositor ended: $?" >/dev/ttyS0; sync; echo LOOP end >/dev/ttyS0; sleep infinity
+""",
+    "steps": """0 screen @W@ @H@ @SCALE@
+@AT@000 film /mnt2/film 600
+""",
+    # The windows, then each step once the one before has come to rest. What changes by itself
+    # (nattop, cursors) is stopped: a terminal's window stays as it was, and moves all the same.
+    "in": """exec >/dev/ttyS0 2>&1
+msg() { compositor msg action "$@"; }
+picture() { printf /mnt2/film/%05d.raw $1; }
+rest() { # FROM: until six pictures in a row from there on are the same
+    k=$1 same=0
+    while [ $same -lt 5 ]; do
+        until [ -e "$(picture $((k + 2)))" ]; do sleep 0.02; done
+        if cmp -s "$(picture $k)" "$(picture $((k + 1)))"; then same=$((same + 1)); else same=0; fi
+        k=$((k + 1))
+    done
+}
+cd; supervisor --user --exit-with-compositor &
+sleep 25; wallpaper img --transition-type none /usr/share/backgrounds/native/default.*; file-browser-tui-terminal &
+sleep 15; terminal natvim /etc/niri/config.kdl &
+sleep 12
+for i in 1 2 3 4; do timeout 100 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' </dev/null >/dev/null 2>&1 & done
+terminal nattop &
+sleep 45; terminal --title native native-tui &
+sleep 20; msg focus-column-left
+sleep 6; pkill -STOP -x nattop; pkill -STOP -x terminal
+until [ -e "$(picture 0)" ]; do sleep 0.1; done
+rest 0
+for step in left left right right right left; do
+    set -- /mnt2/film/*.raw; n=$#
+    echo "LOOP $n $step"
+    msg focus-column-$step
+    rest $((n + 2))
+done
+msg quit --skip-confirmation
+""",
+}
+LOOP_AT = 190
 
 
-def same_clock(first, ppm):
-    """`ppm` with the bottom right corner of `first`."""
-    row, now = size[0] * 3, bytearray(ppm)
-    for y in range(1, int(28 * a.scale) + 1):
-        end = len(now) - (y - 1) * row
-        now[end - int(200 * a.scale) * 3:end] = first[end - int(200 * a.scale) * 3:end]
-    return bytes(now)
+def moved(old, new):
+    """How far the windows went from one picture to the next, in pixels: where pieces of
+    the first are found in the second, on a few lines of it."""
+    w, h = size
+    found = collections.Counter()
+    for y in range(h // 8, h * 7 // 8, h // 40):
+        a, b = old[y * w * 4:(y + 1) * w * 4], new[y * w * 4:(y + 1) * w * 4]
+        for x in range(0, w - 48, 48):
+            piece = a[x * 4:(x + 48) * 4]
+            if len({piece[i:i + 4] for i in range(0, 192, 4)}) < 12 or a.count(piece) > 1:
+                continue
+            at = b.find(piece)
+            if at >= 0 and at % 4 == 0 and b.count(piece) == 1:
+                found[at // 4 - x] += 1
+    # what is behind the windows stays, and shows between them
+    if len(found) > 1 and found.most_common(2)[1][1] > 2:
+        del found[0]
+    return found.most_common(1)[0][0] if found else 0
 
 
 @scene
 def loop():
-    """scrolling over four tidy windows and back, slowed down so that the pictures are close together"""
-    # What changes by itself would jump about in pictures that took minutes: nattop is stopped
-    # once it has drawn some work, and the panel's clock is the first picture's in all of them.
-    vm.press("ctrl-shift-d", 14)
-    terminal("exec natvim /etc/niri/config.kdl", 10)
-    terminal("for i in 1 2 3 4; setsid -f timeout 90 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' < /dev/null &> /dev/null; end; exit", 4)
-    vm.press("ctrl-shift-z", 45)
-    vm.press("ctrl-shift-a", 14)
-    terminal("pkill -STOP -x nattop; cd ~/.config/niri; cp config.kdl before; echo 'animations { slowdown 150.0; }' >> config.kdl; exit", 110)
-    frames = []
-    for key, scrolls in (("left", False), ("left", True), ("left", True), ("right", False), ("right", True), ("right", True), ("left", False)):
-        vm.press(f"ctrl-alt-{key}", 0 if scrolls else 8)
-        first = len(frames)
-        frames += whole_frames(100) if scrolls else [vm.grab()]
-        print("loop", key, "scroll" if scrolls else "focus", first, len(frames) - 1)
-    frames = [same_clock(frames[0], f) for f in frames]
-    print("loop ends as it began:", frames[0] == frames[-1])
-    for n, ppm in enumerate(frames):
-        vm.save(ppm, f"loop-{n:03}")
-    terminal("pkill -CONT -x nattop; cd ~/.config/niri; mv before config.kdl; exit", 10)
-    close(4)
+    """scrolling over four tidy windows and back, 60 pictures a second: WORK/desk-loop.mp4 (alone, and needs ffmpeg)"""
+    terminal("sudo cp -r /mnt2/loop /run/; sudo sh /run/loop/start; exit", 5)
+    if a.installed:
+        vm.type("native\n")
+        time.sleep(12)
+        vm.type("you\n")
+        time.sleep(3)
+        vm.type("native\n")
+    if not vm.wait("LOOP end", 3600):
+        sys.exit("the film didn't get to its end: see WORK/desk.log")
+    vm.stop()
+    film = t.work / "film"
+    shutil.rmtree(film, ignore_errors=True)
+    subprocess.run(t.tool("mcopy", "-s", "-i", "/tmp/work/files.img", "::film", "/tmp/work/"), check=True)
+    clip()
+
+
+def clip():
+    """WORK/film as WORK/desk-loop.mp4: what moves as it was filmed, and each rest held"""
+    film, size[:] = t.work / "film", [2880, 1620]
+    files = sorted(film.glob("*.raw"))
+    w, h = size
+    first = files[0].read_bytes()
+
+    def picture(n):
+        """Picture n with the first one's clock."""
+        p = bytearray(files[n].read_bytes())
+        for y in range(h - 42, h):
+            p[(y * w + w - 330) * 4:(y + 1) * w * 4] = first[(y * w + w - 330) * 4:(y + 1) * w * 4]
+        return bytes(p)
+
+    marks = [int(line.split()[1]) for line in (t.work / "desk.log").read_text(errors="replace").splitlines() if line.startswith("LOOP ") and line.split()[1].isdigit()]
+    runs = []
+    for a_, b_ in zip(marks, [*marks[1:], len(files)], strict=True):
+        # from the last picture before anything changes to the first of the rest
+        last, changed = picture(a_ - 1), []
+        for n in range(a_, b_):
+            now = picture(n)
+            if now != last:
+                changed.append((n, moved(last, now)))
+            last = now
+        runs.append(range(changed[0][0], changed[-1][0] + 1))
+        far = dict(changed)
+        print("step", len(runs), "pictures", runs[-1][0], "to", runs[-1][-1], "moved", *(far.get(n, "doubled") for n in runs[-1]), "in all", sum(far.values()))
+    hold = round(min(1.13, max(0.6, (9 - sum(map(len, runs)) / 60) / len(runs))) * 60)
+    out = t.work / "desk-loop.mp4"
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-r", "60", "-i", "-",
+                           "-vf", "scale=1920:-2:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "20",
+                           "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+    count = 0
+    for r in [range(0, 1), *runs]:
+        for n in r:
+            for _ in range(hold if n == r[-1] and r is not runs[-1] else 1):
+                ff.stdin.write(picture(n))
+                count += 1
+    ff.stdin.close()
+    if ff.wait():
+        sys.exit("ffmpeg failed")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{w}x{h}", "-i", str(files[0]), "-frames:v", "1",
+                    "-vf", "scale=1920:-2:flags=lanczos", str(t.work / "desk-loop.png")], check=True)
+    print(f"loop: {count} pictures, {count / 60:.2f} s, each hold {hold}, ends as it began:", picture(runs[-1][-1]) == first)
 
 
 @scene
@@ -377,6 +466,7 @@ p.add_argument("--net", action="store_true")
 p.add_argument("--files", type=pathlib.Path)
 p.add_argument("--wait", type=int, default=8)
 p.add_argument("--vga", default="VGA")
+p.add_argument("--clip", action="store_true")
 p.add_argument("--install", action="store_true")
 p.add_argument("--encrypt", action="store_true")
 p.add_argument("--installed", action="store_true")
@@ -474,6 +564,9 @@ def log_in():
     time.sleep(35)
 
 
+if a.clip:
+    clip()
+    sys.exit()
 code = t.tools / f"usr/share/qemu/{t.CODE}"
 if not a.installed:
     (t.work / "vars.fd").write_bytes(t.empty_vars((4 << 20) - code.stat().st_size))
@@ -481,8 +574,15 @@ for old in t.work.glob("install-*.png" if a.install else "desk-*.png"):
     old.unlink()
 if a.files:
     with open(t.work / "files.img", "wb") as f:
-        f.truncate(256 << 20)
-    subprocess.run(t.tool("mformat", "-i", "/tmp/work/files.img", "-F", "-v", "VMFILES", "::"), check=True)
+        f.truncate((12 << 30) if "loop" in rest else (256 << 20))
+    subprocess.run(t.tool("mkfs.fat", "-F", "32", "-n", "VMFILES", "/tmp/work/files.img"), check=True, stdout=subprocess.DEVNULL)
+    if "loop" in rest:
+        (t.work / "loop").mkdir(exist_ok=True)
+        for name, text in LOOP.items():
+            for k, v in (("@W@", 2880), ("@H@", 1620), ("@SCALE@", 1.5), ("@AT@", LOOP_AT)):
+                text = text.replace(k, str(v))
+            (t.work / "loop" / name).write_text(text)
+        subprocess.run(t.tool("mcopy", "-s", "-i", "/tmp/work/files.img", "/tmp/work/loop", "::"), check=True)
     copy = t.tool("sh", "-c", "mcopy -s -i /tmp/work/files.img /tmp/files/* ::/")
     copy[copy.index("sh"):copy.index("sh")] = ["--ro-bind", str(a.files.resolve()), "/tmp/files"]
     subprocess.run(copy, check=True)
@@ -505,7 +605,7 @@ if a.install:
     through_the_menu()
     print("installed onto", t.work / "disk.img")
     sys.exit()
-for name in rest or SCENES:
+for name in rest or (n for n in SCENES if n != "loop"):
     SCENES[name]()
 vm.stop()
-print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png") if "loop" not in p.name))
+print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png")))
