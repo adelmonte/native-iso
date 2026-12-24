@@ -9,7 +9,7 @@ Drawn in software, so slowly: the waits are long. Everything is typed on the
 VM's keyboard with the desktop's own keys (system/etc/niri/config.kdl in
 native-desktop). The pictures are WORK/desk-*.png.
 
-Without SCENEs all of them but the loop are taken, in this order; each one can be taken alone:
+Without SCENEs all of them but the menu and the loop are taken, in this order; each one can be taken alone:
 @SCENES@
 --files gives the VM a drive with what is in DIR, on /mnt2 of the live system; a
 script `go` in it is run as root first, to try a changed file without a new ISO.
@@ -167,7 +167,7 @@ def firefox_wiki():
 def nattop():
     """the system monitor while something works"""
     # changing work for as long as the graphs need to fill a little
-    terminal("for i in 1 2 3 4; timeout 60 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' > /dev/null & end", 0)
+    terminal("for i in 1 2 3 4; timeout 100 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' > /dev/null & end", 0)
     vm.press("ctrl-shift-z", 45)
     vm.shot("nattop")
 
@@ -190,7 +190,7 @@ def overview():
     close(2)
 
 
-LOOP = {
+FILM = {
     # as root: the next session is the one that is filmed
     "start": """umount /mnt2; mount -o umask=0 -L VMFILES /mnt2; mkdir /mnt2/film
 chmod 666 /dev/ttyS0 /dev/udmabuf; cp /run/loop/session /usr/bin/native-desktop-session; chmod 755 /usr/bin/native-desktop-session
@@ -200,11 +200,6 @@ pkill -x niri; pkill -x compositor
 cd /run/loop; compositor --headless steps sh in 2>/dev/ttyS0
 echo "compositor ended: $?" >/dev/ttyS0; sync; echo LOOP end >/dev/ttyS0; sleep infinity
 """,
-    "steps": """0 screen @W@ @H@ @SCALE@
-@AT@000 film /mnt2/film 600
-""",
-    # The windows, then each step once the one before has come to rest. What changes by itself
-    # (nattop, cursors) is stopped: a terminal's window stays as it was, and moves all the same.
     "in": """exec >/dev/ttyS0 2>&1
 msg() { compositor msg action "$@"; }
 picture() { printf /mnt2/film/%05d.raw $1; }
@@ -220,7 +215,15 @@ cd; supervisor --user --exit-with-compositor &
 sleep 25; wallpaper img --transition-type none /usr/share/backgrounds/native/default.*; file-browser-tui-terminal &
 sleep 15; terminal natvim /etc/niri/config.kdl &
 sleep 12
-for i in 1 2 3 4; do timeout 100 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' </dev/null >/dev/null 2>&1 & done
+""",
+}
+LOOP = {
+    "steps": """0 screen 2880 1620 1.5
+190000 film /mnt2/film 600
+""",
+    # Each step once the one before has come to rest. What changes by itself (nattop,
+    # cursors) is stopped: a terminal's window stays as it was, and moves all the same.
+    "in": FILM["in"] + """for i in 1 2 3 4; do timeout 100 sh -c 'while :; do sha256sum /usr/bin/*; sleep 1; done' </dev/null >/dev/null 2>&1 & done
 terminal nattop &
 sleep 45; terminal --title native native-tui &
 sleep 20; msg focus-column-left
@@ -236,7 +239,24 @@ done
 msg quit --skip-confirmation
 """,
 }
-LOOP_AT = 190
+MENU = {
+    # Right opens the categories, and once more the first of them
+    "steps": """0 screen 2880 1620 1.5
+100000 film /mnt2/film 90
+220000 key 106 1
+220001 key 106 0
+224000 key 106 1
+224001 key 106 0
+230000 film /mnt2/film/all 60
+""",
+    "in": FILM["in"] + """mkdir /mnt2/film/all
+until [ -e "$(picture 0)" ]; do sleep 0.1; done
+launcher &
+until [ -e /mnt2/film/all/00059.raw ]; do sleep 1; done
+sleep 2; msg quit --skip-confirmation
+""",
+}
+FILMED = {"loop": LOOP, "menu": MENU}
 
 
 def moved(old, new):
@@ -259,9 +279,9 @@ def moved(old, new):
     return found.most_common(1)[0][0] if found else 0
 
 
-@scene
-def loop():
-    """scrolling over four tidy windows and back, 60 pictures a second: WORK/desk-loop.mp4 (alone, and needs ffmpeg)"""
+def film():
+    """The session that is filmed, and its pictures as WORK/film. An installed disk keeps that
+    session: install again before anything else is done with it."""
     terminal("sudo cp -r /mnt2/loop /run/; sudo sh /run/loop/start; exit", 5)
     if a.installed:
         vm.type("native\n")
@@ -272,9 +292,28 @@ def loop():
     if not vm.wait("LOOP end", 3600):
         sys.exit("the film didn't get to its end: see WORK/desk.log")
     vm.stop()
-    film = t.work / "film"
-    shutil.rmtree(film, ignore_errors=True)
+    shutil.rmtree(t.work / "film", ignore_errors=True)
     subprocess.run(t.tool("mcopy", "-s", "-i", "/tmp/work/files.img", "::film", "/tmp/work/"), check=True)
+
+
+@scene
+def menu():
+    """the launcher over the file manager and natvim, then all programs in it, both at rest (alone, and needs ffmpeg)"""
+    film()
+    for folder, name in ((t.work / "film", "desk-menu.png"), (t.work / "film/all", "desk-menu-all.png")):
+        files = sorted(folder.glob("*.raw"))
+        last, rest = files[-1].read_bytes(), 0
+        while rest + 1 < len(files) and files[-2 - rest].read_bytes() == last:
+            rest += 1
+        print(name, "is picture", len(files) - 1, "and the same as the", rest, "before it")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgra", "-s", "2880x1620", "-i", str(files[-1]),
+                        "-frames:v", "1", str(t.work / name)], check=True)
+
+
+@scene
+def loop():
+    """scrolling over four tidy windows and back, 60 pictures a second: WORK/desk-loop.mp4 (alone, and needs ffmpeg)"""
+    film()
     clip()
 
 
@@ -572,15 +611,16 @@ if not a.installed:
     (t.work / "vars.fd").write_bytes(t.empty_vars((4 << 20) - code.stat().st_size))
 for old in t.work.glob("install-*.png" if a.install else "desk-*.png"):
     old.unlink()
+filmed = any(n in FILMED for n in rest)
+if filmed and (len(rest) > 1 or not a.files):
+    sys.exit("what is filmed goes alone, and needs --files with a compositor that films")
 if a.files:
     with open(t.work / "files.img", "wb") as f:
-        f.truncate((12 << 30) if "loop" in rest else (256 << 20))
+        f.truncate((12 << 30) if filmed else (256 << 20))
     subprocess.run(t.tool("mkfs.fat", "-F", "32", "-n", "VMFILES", "/tmp/work/files.img"), check=True, stdout=subprocess.DEVNULL)
-    if "loop" in rest:
+    if filmed:
         (t.work / "loop").mkdir(exist_ok=True)
-        for name, text in LOOP.items():
-            for k, v in (("@W@", 2880), ("@H@", 1620), ("@SCALE@", 1.5), ("@AT@", LOOP_AT)):
-                text = text.replace(k, str(v))
+        for name, text in {**FILM, **FILMED[rest[0]]}.items():
             (t.work / "loop" / name).write_text(text)
         subprocess.run(t.tool("mcopy", "-s", "-i", "/tmp/work/files.img", "/tmp/work/loop", "::"), check=True)
     copy = t.tool("sh", "-c", "mcopy -s -i /tmp/work/files.img /tmp/files/* ::/")
@@ -605,7 +645,7 @@ if a.install:
     through_the_menu()
     print("installed onto", t.work / "disk.img")
     sys.exit()
-for name in rest or (n for n in SCENES if n != "loop"):
+for name in rest or (n for n in SCENES if n not in FILMED):
     SCENES[name]()
 vm.stop()
 print("pictures:", *sorted(p.name for p in t.work.glob("desk-*.png")))

@@ -68,6 +68,29 @@ KEYS = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\
         ",": "comma", "'": "apostrophe", "\\": "backslash", "`": "grave_accent", "[": "bracket_left", "]": "bracket_right"}
 
 
+def differs(old, new):
+    """Where two pictures (PPM) differ, as x, y, width, height; None for nothing, or no more
+    than a cursor or the panel's clock at the bottom right."""
+    if old == new:
+        return None
+    (_, size, _, a), (_, size2, _, b) = old.split(b"\n", 3), new.split(b"\n", 3)
+    w, h = map(int, size.split())
+    if size != size2:
+        return 0, 0, w, h
+    x0, x1, y0, y1 = w, 0, h, 0
+    for y in range(h):
+        p, q = a[y * w * 3:(y + 1) * w * 3], b[y * w * 3:(y + 1) * w * 3]
+        if y >= h - h // 25:
+            p, q = p[:w * 5 // 6 * 3], q[:w * 5 // 6 * 3]
+        if p == q:
+            continue
+        xs = [i for i in range(0, len(p), 3) if p[i:i + 3] != q[i:i + 3]]
+        x0, x1, y0, y1 = min(x0, xs[0] // 3), max(x1, xs[-1] // 3 + 1), min(y0, y), y + 1
+    if x1 - x0 <= w // 60 and y1 - y0 <= h // 25:
+        return None
+    return x0, y0, x1 - x0, y1 - y0
+
+
 class VM:
     def __init__(self, name, cd, disk=True, vga="VGA", smp=4, memory=4096, net=False, extra=None, config=True):
         self.name, self.log = name, work / f"{name}.log"
@@ -125,8 +148,24 @@ class VM:
             b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
+    def still(self, what, rest=2.5, most=20):
+        """The screen once it has stayed the same for `rest` seconds. The panel's clock and
+        a blinking cursor may change. After `most` seconds it is taken as it is, and said."""
+        begun = since = time.time()
+        last = self.grab()
+        while time.time() - since < rest:
+            time.sleep(0.3)
+            now = self.grab()
+            at = differs(last, now)
+            if at:
+                if time.time() - begun > most:
+                    print(f"{what}: still changing after {most} s, {at[2]}x{at[3]} at {at[0]},{at[1]}", file=sys.stderr)
+                    return now
+                last, since = now, time.time()
+        return last
+
     def shot(self, what):
-        self.save(self.grab(), what)
+        self.save(self.still(what), what)
 
     def type(self, text):
         for c in text:
