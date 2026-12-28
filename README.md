@@ -10,3 +10,7 @@ Builds native's ISOs from a package repo.
 - `vm/desktop`: pictures of the desktop ISO, an install from it through the menu (`--install`), and pictures of what that made (`--installed`).
 
 Both editions are built and run in a VM: see `vm/test` and `vm/desktop`.
+
+## License
+
+The scripts and files of this project are GPL-3.0-or-later (see LICENSE). Build files of other projects carry their own `license=`.
