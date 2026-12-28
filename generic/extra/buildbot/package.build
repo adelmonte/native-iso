@@ -1,6 +1,6 @@
 # Maintainer: adelmonte
 pkgname=buildbot
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc='Builds a tree of build files from source, tuned for the CPU, into a signed repo'
 arch=('x86_64')
@@ -12,7 +12,7 @@ depends=('glibc' 'libgcc' 'native' 'package-build' 'bubblewrap' 'util-linux' 'li
 optdepends=('nginx: serve the repo to clients')
 makedepends=('cargo')
 source=("buildbot-$pkgver.tar.gz")
-sha256sums=('c0ff607e1e793d6e3d5d4c19c75b8e9cbe422b990c71163d24859ca5dd7f6bd4')
+sha256sums=('bf8e1180f6479c5c73955dfe47fc616fbb85584f5dc6603a58300d784f95f745')
 options=('!lto')
 
 prepare() {

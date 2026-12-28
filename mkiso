@@ -34,7 +34,11 @@ config "$repo" /run/mkiso-key.gpg > "$work/native.toml"
 nat() { # ROOT PACKAGES
   install -Dm644 "$work/key.gpg" "$1/run/mkiso-key.gpg"
   install -Dm644 "$work/native.toml" "$1/run/mkiso.toml"
-  native --root "$1" --config /run/mkiso.toml install -y "${@:2}"
+  # under a name that says nothing of this machine: native's log and history keep the root's path
+  mkdir -p /run/mkiso-root
+  mount --bind "$1" /run/mkiso-root
+  native --root /run/mkiso-root --config /run/mkiso.toml install -y "${@:2}" || { umount /run/mkiso-root; return 1; }
+  umount /run/mkiso-root
   rm "$1"/run/mkiso{-key.gpg,.toml}
   rm -rf --one-file-system "$1"/var/cache/native/{pkg,repos}   # copies of what the ISO has beside it
 }
