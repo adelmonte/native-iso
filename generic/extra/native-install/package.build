@@ -3,7 +3,7 @@
 # git archive --prefix=native-install-$pkgver/ v$pkgver | gzip -n
 pkgbase=native-install
 pkgname=('native-install' 'native-chroot' 'native-boot')
-pkgver=0.3.0
+pkgver=0.3.1
 pkgrel=1
 pkgdesc="Installs native from the ISO: a menu, or a config file"
 arch=('x86_64')
@@ -12,7 +12,7 @@ license=('GPL-3.0-or-later')
 makedepends=('cargo')
 options=('!lto')
 source=("native-install-$pkgver.tar.gz")
-sha256sums=('573e1c14a7b0e832821153a1e8f37da3b47461e24e3d87cbbd9405b66b57d89a')
+sha256sums=('f4daeadc2bb1c05dadc2dbcf9ca2bf09f9ec7070505c1ab0694410d8e3a74a34')
 
 prepare() {
     cd "native-install-$pkgver"
@@ -30,7 +30,7 @@ check() {
 }
 
 package_native-install() {
-    depends=('glibc' 'gcc-libs' 'native' 'native-chroot' 'coreutils' 'util-linux' 'udev' 'kbd'
+    depends=('glibc' 'libgcc' 'native' 'native-chroot' 'coreutils' 'util-linux' 'udev' 'kbd'
              'dosfstools' 'e2fsprogs' 'xfsprogs' 'cryptsetup')
     optdepends=('btrfs-progs: btrfs as the root filesystem'
                 'gcc: This machine as the build server, to name its processor')
@@ -43,7 +43,7 @@ package_native-install() {
 
 package_native-chroot() {
     pkgdesc="A shell or command inside an installed system, with everything it needs mounted"
-    depends=('glibc' 'gcc-libs' 'util-linux')
+    depends=('glibc' 'libgcc' 'util-linux')
     cd "native-install-$pkgver"
     install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/native-chroot" "$pkgdir/usr/bin/native-chroot"
     install -Dm644 LICENSE "$pkgdir/usr/share/licenses/native-chroot/LICENSE"
@@ -51,7 +51,7 @@ package_native-chroot() {
 
 package_native-boot() {
     pkgdesc="Builds the boot images and keeps the firmware's boot entries in step with them"
-    depends=('glibc' 'gcc-libs' 'ukigen' 'efibootmgr' 'util-linux')
+    depends=('glibc' 'libgcc' 'ukigen' 'efibootmgr' 'util-linux')
     cd "native-install-$pkgver"
     install -Dm755 "target/${CARGO_BUILD_TARGET:-.}/release/native-boot" "$pkgdir/usr/bin/native-boot"
     install -Dm644 -t "$pkgdir/usr/share/native/hooks" hooks/96-native-boot.toml
