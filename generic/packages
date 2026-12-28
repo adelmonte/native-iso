@@ -148,6 +148,7 @@ python
 readline
 rust
 schedule-daemon
+dns-daemon
 sed
 session-daemon
 shadow
