@@ -101,6 +101,7 @@ xkeyboard-config
 xorgproto
 alsa-utils
 earlyoom
+scx-scheds
 bat
 doggo
 emoji-picker-rs
